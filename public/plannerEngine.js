@@ -1,4 +1,4 @@
-export const DEMO_STATE_VERSION = 2;
+export const DEMO_STATE_VERSION = 3;
 export const MIN_SLOT_HEIGHT_MM = 60;
 export const PLATFORM_THICKNESS_MM = 5;
 export const RACK_BOTTOM_RESERVED_MM = 400;
@@ -189,13 +189,18 @@ export function createDefaultDemoState() {
     },
   ];
 
+  const initialPreview = getRackSlotPlacementPreview(products[0], racks[0], [], 1, profiles);
+  const initialPlacements = initialPreview?.canFit
+    ? [buildPlacementFromPreview(products[0], initialPreview, "2026-12-22T00:00:00.000Z")]
+    : [];
+
   return {
     version: DEMO_STATE_VERSION,
     rackSpacing: DEFAULT_RACK_GAP_MM,
     rackProfiles: profiles,
     racks,
     products,
-    placements: [],
+    placements: initialPlacements,
   };
 }
 
