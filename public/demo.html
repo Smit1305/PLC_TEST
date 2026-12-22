@@ -138,13 +138,13 @@
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: 360px minmax(0, 1fr) 360px;
+      grid-template-columns: 345px minmax(0, 1fr) 415px;
       gap: 0;
     }
 
     @media (max-width: 1180px) {
       .workspace {
-        grid-template-columns: 320px minmax(0, 1fr) 320px;
+        grid-template-columns: 310px minmax(0, 1fr) 370px;
       }
     }
 
@@ -407,10 +407,10 @@
     .reg-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
+      font-size: 11.5px;
     }
     .reg-table th, .reg-table td {
-      padding: 4px 6px;
+      padding: 4px 5px;
       border-bottom: 1px solid #e2e8f0;
       text-align: left;
     }
@@ -418,6 +418,20 @@
       font-size: 10px;
       text-transform: uppercase;
       color: #475569;
+    }
+    .reg-table td.num, .reg-table th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .reg-table td.col-drop {
+      background: #f0fdf4;
+      color: #065f46;
+      font-weight: 700;
+    }
+    .reg-table td.col-pick {
+      background: #f0f9ff;
+      color: #075985;
+      font-weight: 700;
     }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
@@ -752,18 +766,26 @@
           </div>
 
           <div class="box">
-            <div class="box-title">Robot Pick &amp; Drop Command (PLC 4001–4011)</div>
+            <div class="box-title">
+              <span>Robot Pick &amp; Drop Command (PLC 4001–4011)</span>
+              <button id="btnReadPlcNow" class="small" type="button" title="Read registers 4001–4015 from PLC">Read PLC</button>
+            </div>
             <table class="reg-table">
               <thead>
                 <tr>
                   <th>Addr</th>
                   <th>Variable</th>
-                  <th>Send Val</th>
-                  <th>PLC Read</th>
+                  <th class="num" style="color:#047857;">DROP</th>
+                  <th class="num" style="color:#0369a1;">PICK</th>
+                  <th class="num">PLC Read</th>
                 </tr>
               </thead>
               <tbody id="plcPayloadBody"></tbody>
             </table>
+
+            <div id="cmdHandshakeRow" class="mono" style="padding:5px 8px;border-radius:6px;background:#f1f5f9;border:1px solid #cbd5e1;font-size:10.5px;color:#334155;">
+              4015: Connect PLC to check Bit 6 (Data Sent) &amp; Bit 2 (Get Move)
+            </div>
 
             <div class="grid-2">
               <div>
@@ -779,11 +801,11 @@
             </div>
 
             <div class="grid-2">
-              <button data-plc-write id="btnCmdPick" class="pick-btn" type="button" style="height:40px;font-size:13px;">
-                ▲ PICK (Rack → Out)
+              <button data-plc-write id="btnCmdPick" class="pick-btn" type="button" style="height:40px;font-size:12.5px;">
+                ▲ Send PICK (Rack → Out)
               </button>
-              <button data-plc-write id="btnCmdDrop" class="primary" type="button" style="height:40px;font-size:13px;">
-                ▼ DROP (In → Rack)
+              <button data-plc-write id="btnCmdDrop" class="primary" type="button" style="height:40px;font-size:12.5px;">
+                ▼ Send DROP (In → Rack)
               </button>
             </div>
 
@@ -943,7 +965,7 @@
       return `ID ${n}`;
     }
 
-    function computeCurrentTask() {
+    function computeTaskForOp(targetOp) {
       const product = getActiveProduct();
       const qty = Math.max(1, Math.min(5, Math.round(Number($("taskQty").value) || 1)));
       const useMid = $("distanceMode").value === "mid";
@@ -951,23 +973,23 @@
       const allowManualPick = Boolean($("chkManualPickFallback")?.checked);
 
       let pickupPlacement = null;
-      if (operation === "OUTBOUND") {
+      if (targetOp === "OUTBOUND") {
         const selectedMatch = demoState.placements.find((p) => p.id === selectedPickupPlacementId);
         const fifoForSku = product ? findFifoPlacementBySku(demoState.placements, product.sku) : null;
         pickupPlacement =
           selectedMatch && (!product || selectedMatch.sku === product.sku)
             ? selectedMatch
             : fifoForSku || selectedMatch || null;
-        if (pickupPlacement) {
+        if (pickupPlacement && operation === "OUTBOUND") {
           selectedPickupPlacementId = pickupPlacement.id;
         }
-      } else if (operation === "TRANSFER") {
+      } else if (targetOp === "TRANSFER") {
         pickupPlacement = demoState.placements.find((p) => p.id === selectedPickupPlacementId) || demoState.placements[0] || null;
-        if (pickupPlacement) selectedPickupPlacementId = pickupPlacement.id;
+        if (pickupPlacement && operation === "TRANSFER") selectedPickupPlacementId = pickupPlacement.id;
       }
 
       const suggestions =
-        product && (operation === "INBOUND" || operation === "TRANSFER")
+        product && (targetOp === "INBOUND" || targetOp === "TRANSFER")
           ? findProductSlotSuggestions(product, demoState.racks, demoState.placements, demoState.rackProfiles)
           : [];
 
@@ -978,7 +1000,7 @@
       }
 
       let dropPreview = null;
-      if (product && targetRack && (operation === "INBOUND" || operation === "TRANSFER")) {
+      if (product && targetRack && (targetOp === "INBOUND" || targetOp === "TRANSFER")) {
         dropPreview = getRackSlotPlacementPreview(
           product,
           targetRack,
@@ -989,7 +1011,7 @@
       }
 
       let manualPickPreview = null;
-      if (operation === "OUTBOUND" && !pickupPlacement && allowManualPick && product && targetRack) {
+      if (targetOp === "OUTBOUND" && !pickupPlacement && allowManualPick && product && targetRack) {
         manualPickPreview = getRackSlotPlacementPreview(
           product,
           targetRack,
@@ -1019,7 +1041,7 @@
       let pickupSummary = { loc: "--", coords: "--" };
       let dropSummary = { loc: "--", coords: "--" };
 
-      if (operation === "INBOUND") {
+      if (targetOp === "INBOUND") {
         plcValues.pickupRackId = Number($("inputStation").value) || 101;
         plcValues.pickupRowZ = 0;
         plcValues.pickupStartDistanceY = 0;
@@ -1040,7 +1062,7 @@
             coords: `Start X:${Math.round(dropPreview.xStart)} | Mid X:${Math.round(dropPreview.xMid)} Y:${Math.round(dropPreview.yMid)} Z:${Math.round(dropPreview.zMid)} mm`,
           };
         }
-      } else if (operation === "OUTBOUND") {
+      } else if (targetOp === "OUTBOUND") {
         if (pickupPlacement) {
           const srcRack = demoState.racks.find((r) => r.id === pickupPlacement.rackId);
           const sameLaneCount = demoState.placements.filter(
@@ -1078,7 +1100,7 @@
           loc: formatStationName(plcValues.dropRackId),
           coords: "Output Station (Row 0, Dist 0)",
         };
-      } else if (operation === "TRANSFER") {
+      } else if (targetOp === "TRANSFER") {
         if (pickupPlacement) {
           const srcRack = demoState.racks.find((r) => r.id === pickupPlacement.rackId);
           plcValues.pickupRackId = srcRack ? srcRack.plcRackId : getPlcRackIdFromName(pickupPlacement.rackName);
@@ -1120,6 +1142,17 @@
       };
     }
 
+    function computeCurrentTask() {
+      const activeTask = computeTaskForOp(operation);
+      const dropTask = operation === "INBOUND" ? activeTask : computeTaskForOp("INBOUND");
+      const pickTask = operation === "OUTBOUND" ? activeTask : computeTaskForOp("OUTBOUND");
+      return {
+        ...activeTask,
+        dropTask,
+        pickTask,
+      };
+    }
+
     function applyBestSuggestion(task) {
       if (task.suggestions.length > 0) {
         selectedRackId = task.suggestions[0].rackId;
@@ -1132,13 +1165,10 @@
         btn.className = `op-btn ${btn.dataset.op === operation ? "primary" : ""}`;
       });
 
-      $("inboundPickupWrap").style.display = operation === "INBOUND" ? "block" : "none";
+      $("inboundPickupWrap").style.display = operation !== "TRANSFER" ? "block" : "none";
       $("rackPickupWrap").style.display = operation !== "INBOUND" ? "block" : "none";
-      $("outboundDropWrap").style.display = operation === "OUTBOUND" ? "block" : "none";
-      $("dropTargetBox").style.display =
-        operation !== "OUTBOUND" || (Boolean($("chkManualPickFallback")?.checked) && !task.pickupPlacement)
-          ? "flex"
-          : "none";
+      $("outboundDropWrap").style.display = operation !== "TRANSFER" ? "block" : "none";
+      $("dropTargetBox").style.display = "flex";
       $("productPickBox").style.display = operation === "TRANSFER" ? "none" : "flex";
       $("transferBtnWrap").style.display = operation === "TRANSFER" ? "grid" : "none";
 
@@ -1458,32 +1488,44 @@
           : `Blocked: ${fails.join(", ")}`;
       }
 
+      const d = task.dropTask?.plcValues || task.plcValues;
+      const p = task.pickTask?.plcValues || task.plcValues;
       const rows = [
-        [4001, "Pickup Rack ID", task.plcValues.pickupRackId],
-        [4002, "Pickup Row (Z)", task.plcValues.pickupRowZ],
-        [4003, "Pickup Start Dist (Y)", task.plcValues.pickupStartDistanceY],
-        [4004, "Drop Rack ID", task.plcValues.dropRackId],
-        [4005, "Drop Row Number", task.plcValues.dropRow],
-        [4006, "Drop Start Dist", task.plcValues.dropStartDistance],
-        [4007, "Product Width", task.plcValues.productWidth],
-        [4008, "Product Length", task.plcValues.productLength],
-        [4009, "Qty of Product", task.plcValues.qtyOfProduct],
-        [4010, "Rack Size (1-3)", task.plcValues.rackSize],
-        [4011, "Existing Quantity", task.plcValues.existingQuantity],
+        [4001, "Pickup Rack ID", d.pickupRackId, p.pickupRackId],
+        [4002, "Pickup Row (Z)", d.pickupRowZ, p.pickupRowZ],
+        [4003, "Pickup Start Dist (Y)", d.pickupStartDistanceY, p.pickupStartDistanceY],
+        [4004, "Drop Rack ID", d.dropRackId, p.dropRackId],
+        [4005, "Drop Row Number", d.dropRow, p.dropRow],
+        [4006, "Drop Start Dist", d.dropStartDistance, p.dropStartDistance],
+        [4007, "Product Width", d.productWidth, p.productWidth],
+        [4008, "Product Length", d.productLength, p.productLength],
+        [4009, "Qty of Product", d.qtyOfProduct, p.qtyOfProduct],
+        [4010, "Rack Size (1-3)", d.rackSize, p.rackSize],
+        [4011, "Existing Quantity", d.existingQuantity, p.existingQuantity],
       ];
 
       const tbody = $("plcPayloadBody");
       tbody.innerHTML = "";
-      for (const [addr, name, val] of rows) {
+      for (const [addr, name, dropVal, pickVal] of rows) {
         const regRead = lastPlcRead?.registers?.find((r) => r.plcAddress === addr);
         const readVal = regRead ? regRead.rawValue : "--";
-        const match = regRead && Number(regRead.rawValue) === Number(val);
+        const matchDrop = regRead && Number(regRead.rawValue) === Number(dropVal);
+        const matchPick = regRead && Number(regRead.rawValue) === Number(pickVal);
+        const activeMatch = operation === "OUTBOUND" ? matchPick : matchDrop;
+        const readColor = !regRead
+          ? "#64748b"
+          : activeMatch
+            ? "#15803d"
+            : matchPick || matchDrop
+              ? "#0369a1"
+              : "#b45309";
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td class="mono"><strong>${addr}</strong></td>
           <td>${name}</td>
-          <td class="mono"><strong>${val}</strong></td>
-          <td class="mono" style="color:${regRead ? (match ? "#15803d" : "#b45309") : "#64748b"}">${readVal}</td>
+          <td class="mono num col-drop">${dropVal}</td>
+          <td class="mono num col-pick">${pickVal}</td>
+          <td class="mono num" style="font-weight:700;color:${readColor}">${readVal}</td>
         `;
         tbody.appendChild(tr);
       }
@@ -1616,8 +1658,12 @@
         [5, "SW Healthy"],
         [6, "Data Sent"],
       ];
+      const handRow = $("cmdHandshakeRow");
       if (!cmd) {
         strip.innerHTML = `<span class="mono">4015 Status: Not connected</span>`;
+        if (handRow) {
+          handRow.textContent = "4015: Not connected — connect PLC to check Bit 6 (Data Sent) & Bit 2 (Get Move)";
+        }
         return;
       }
       const bitsHtml = labels
@@ -1627,6 +1673,10 @@
         })
         .join("");
       strip.innerHTML = `<span class="mono">4015=${cmd.raw}</span> ${bitsHtml}`;
+      if (handRow) {
+        const b = cmd.allBits || [];
+        handRow.innerHTML = `<strong>4015=${cmd.raw}</strong> | <span style="color:${b[6] ? "#047857" : "#475569"};font-weight:700;">B6 Data Sent: ${b[6] ? 1 : 0}</span> | <span style="color:${b[2] ? "#0369a1" : "#475569"};font-weight:700;">B2 Get Move: ${b[2] ? 1 : 0}</span> | B5 Healthy: ${b[5] ? 1 : 0} | B0 Ready: ${b[0] ? 1 : 0}`;
+      }
     }
 
     function updateConnUi(status) {
@@ -1868,16 +1918,20 @@
       }
     });
 
-    function logLastCommand(label, task, durationMs, isSim = false) {
+    function logLastCommand(label, task, durationMs, isSim = false, readResult = null) {
       const box = $("lastCmdBox");
       box.style.display = "block";
       const time = new Date().toLocaleTimeString();
       const v = task.plcValues;
+      const readLine = readResult?.rawValues
+        ? `<div>PLC READ: [${readResult.rawValues.slice(0, 11).join(", ")}] | 4015=${readResult.commandFeedback?.raw ?? "--"} (B6=${readResult.commandFeedback?.allBits?.[6] ?? 0}, B2=${readResult.commandFeedback?.allBits?.[2] ?? 0})</div>`
+        : "";
       box.innerHTML = `
         <div><strong>[${time}] ${label}</strong> ${isSim ? "(3D SIM ONLY)" : `-> PLC OK (${durationMs} ms, Bit 6=1)`}</div>
         <div>PICKUP: RackID=<strong>${v.pickupRackId}</strong> Row=<strong>${v.pickupRowZ}</strong> Dist=<strong>${v.pickupStartDistanceY}mm</strong> | ${task.pickupSummary.coords}</div>
         <div>DROP&nbsp;&nbsp;: RackID=<strong>${v.dropRackId}</strong> Row=<strong>${v.dropRow}</strong> Dist=<strong>${v.dropStartDistance}mm</strong> | ${task.dropSummary.coords}</div>
         <div>ITEM&nbsp;&nbsp;: W=${v.productWidth} L=${v.productLength} Qty=${v.qtyOfProduct} RackSize=${v.rackSize} Existing=${v.existingQuantity}</div>
+        ${readLine}
       `;
     }
 
@@ -1950,12 +2004,25 @@
         } else {
           renderDistanceAndPlcPanel(computeCurrentTask());
         }
-        logLastCommand(opLabel, task, res.writeResult.durationMs, false);
+        logLastCommand(opLabel, task, res.writeResult.durationMs, false, res.readResult);
         showBanner(msg, "ok");
       } catch (err) {
         showBanner(err.message, "err");
       }
     }
+
+    $("btnReadPlcNow").addEventListener("click", async () => {
+      showBanner("");
+      try {
+        const data = await api("/api/read-all");
+        lastPlcRead = data;
+        renderPlcBitsStrip(data.commandFeedback);
+        renderDistanceAndPlcPanel(computeCurrentTask());
+        showBanner(`PLC Read refreshed (4001–4015) in ${data.durationMs} ms.`, "ok");
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+    });
 
     $("btnCmdDrop").addEventListener("click", () => runRobotCommand("INBOUND", { sendToPlc: true }));
     $("btnCmdPick").addEventListener("click", () => runRobotCommand("OUTBOUND", { sendToPlc: true }));
