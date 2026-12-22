@@ -1,0 +1,6 @@
+node_modules/
+npm-debug.log*
+demo-state.json
+positions-state.json
+
+

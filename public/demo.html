@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pickora PLC Robot Demo &amp; 3D Configurator</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    .topbar {
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+      padding: 8px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-link {
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      background: #f8fafc;
+    }
+
+    .nav-link.active {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #fff;
+    }
+
+    .conn-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+    .dot.ok { background: #16a34a; }
+
+    .plc-strip {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 6px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .plc-bits {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .led-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .led-pill.on {
+      background: #064e3b;
+      border-color: #10b981;
+      color: #d1fae5;
+    }
+    .led-pill.fault.on {
+      background: #7f1d1d;
+      border-color: #ef4444;
+      color: #fee2e2;
+    }
+
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr) 360px;
+      gap: 0;
+    }
+
+    @media (max-width: 1180px) {
+      .workspace {
+        grid-template-columns: 320px minmax(0, 1fr) 320px;
+      }
+    }
+
+    .panel {
+      background: #ffffff;
+      border-right: 1px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .panel.right {
+      border-right: none;
+      border-left: 1px solid #cbd5e1;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid #cbd5e1;
+      background: #f8fafc;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      padding: 10px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #475569;
+      cursor: pointer;
+      height: auto;
+      border-radius: 0;
+    }
+
+    .tab-btn.active {
+      color: #0f766e;
+      border-bottom-color: #0f766e;
+      background: #ffffff;
+    }
+
+    .panel-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .center-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: #ffffff;
+    }
+
+    .viewport-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 260px;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    #viewport3d {
+      width: 100%;
+      height: 100%;
+    }
+
+    #overlay3d {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .scene-label {
+      position: absolute;
+      top: 0;
+      left: 0;
+      white-space: nowrap;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 2px 6px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+
+    .scene-label.target-label {
+      background: transparent;
+      border: none;
+      padding: 0;
+      box-shadow: none;
+    }
+
+    .cam-controls {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 5;
+      display: flex;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.92);
+      padding: 4px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+    }
+
+    .inventory-bar {
+      height: 145px;
+      flex-shrink: 0;
+      border-top: 1px solid #cbd5e1;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .inventory-head {
+      padding: 6px 12px;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .inventory-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-content: flex-start;
+    }
+
+    .inv-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .inv-chip.active {
+      border-color: #0f766e;
+      background: #ccfbf1;
+    }
+
+    .box {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .box-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f766e;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    label.lbl {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #475569;
+      margin-bottom: 3px;
+    }
+
+    input, select {
+      width: 100%;
+      height: 32px;
+      padding: 4px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 12px;
+      background: #fff;
+      color: #0f172a;
+    }
+
+    button {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #fff;
+    }
+    button.pick-btn {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #fff;
+    }
+    button.danger {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #fff;
+    }
+    button.small {
+      height: 26px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .metric-card {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 6px 8px;
+      text-align: center;
+    }
+    .metric-lbl { font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700; }
+    .metric-val { font-size: 14px; font-weight: 800; color: #0f172a; font-family: monospace; }
+
+    .reg-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .reg-table th, .reg-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+    }
+    .reg-table th {
+      font-size: 10px;
+      text-transform: uppercase;
+      color: #475569;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .banner {
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      display: none;
+    }
+    .banner.ok { background: #dcfce7; color: #15803d; display: block; }
+    .banner.err { background: #fee2e2; color: #b91c1c; display: block; }
+    .banner.warn { background: #fef3c7; color: #b45309; display: block; }
+
+    .item-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .item-card.selected {
+      border-color: #0f766e;
+      box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15);
+    }
+
+    .suggestion-btn {
+      text-align: left;
+      height: auto;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      background: #fff;
+    }
+    .suggestion-btn.selected {
+      border-color: #0f766e;
+      background: #f0fdfa;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Nav & Quick PLC Connect -->
+    <header class="topbar">
+      <div class="nav-group">
+        <a class="nav-link" href="/">Register Test</a>
+        <a class="nav-link active" href="/demo">Robot Demo &amp; 3D</a>
+        <a class="nav-link" href="/positions">Pick/Drop X,Y,Z,G1,G2</a>
+      </div>
+
+      <div class="conn-bar">
+        <div class="status-pill">
+          <span id="connDot" class="dot"></span>
+          <span id="connText">Disconnected</span>
+        </div>
+        <input id="plcHost" type="text" value="192.168.250.2" style="width:130px;" title="PLC IP" />
+        <input id="plcPort" type="number" value="502" style="width:70px;" title="TCP Port" />
+        <select id="offsetMode" style="width:140px;" title="Address Base">
+          <option value="literal" selected>4001 -&gt; 4001</option>
+          <option value="one-based">4001 -&gt; 0</option>
+          <option value="zero-based">4001 -&gt; 1</option>
+        </select>
+        <button id="btnConnect" class="primary" type="button">Connect</button>
+        <button id="btnDisconnect" class="danger" type="button" disabled>Disconnect</button>
+      </div>
+    </header>
+
+    <!-- Live 4015 PLC Feedback Strip -->
+    <div class="plc-strip">
+      <div class="plc-bits" id="plcBitsStrip">
+        <span class="mono">4015: --</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="btnHealthyOn" class="primary small" type="button">Bit 5 Healthy: ON</button>
+        <button id="btnHealthyOff" class="small" type="button">Bit 5: OFF</button>
+      </div>
+    </div>
+
+    <!-- Main 3-Column Workspace -->
+    <div class="workspace">
+      <!-- Left Panel: Task + Rack Config + Product Config -->
+      <aside class="panel">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="task" type="button">Robot Task</button>
+          <button class="tab-btn" data-tab="racks" type="button">Rack Config</button>
+          <button class="tab-btn" data-tab="products" type="button">Product Config</button>
+        </div>
+
+        <!-- Tab 1: Task Builder -->
+        <div id="tab-task" class="panel-scroll">
+          <div class="box">
+            <div class="box-title">1. Operation Mode</div>
+            <div class="grid-3">
+              <button class="op-btn primary" data-op="INBOUND" type="button">Inbound</button>
+              <button class="op-btn" data-op="OUTBOUND" type="button">Outbound</button>
+              <button class="op-btn" data-op="TRANSFER" type="button">Transfer</button>
+            </div>
+
+            <div id="inboundPickupWrap">
+              <label class="lbl" for="inputStation">Pickup Input Station (4001)</label>
+              <select id="inputStation">
+                <option value="101">I1 — Input Location 1 (101)</option>
+                <option value="102">I2 — Input Location 2 (102)</option>
+              </select>
+            </div>
+
+            <div id="rackPickupWrap" style="display:none;">
+              <label class="lbl" for="pickupPlacementSelect">Pickup From Placed Box (4001–4003)</label>
+              <select id="pickupPlacementSelect"></select>
+              <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;cursor:pointer;margin-top:6px;">
+                <input id="chkManualPickFallback" type="checkbox" checked style="width:14px;height:14px;" />
+                Use Target Rack/Slot if 3D has no placed box
+              </label>
+            </div>
+
+            <div id="outboundDropWrap" style="display:none;">
+              <label class="lbl" for="outputStation">Drop Output Station (4004)</label>
+              <select id="outputStation">
+                <option value="111">O1 — Output Location 1 (111)</option>
+                <option value="112">O2 — Output Location 2 (112)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="box" id="productPickBox">
+            <div class="box-title">2. Product &amp; Quantity</div>
+            <div>
+              <label class="lbl" for="taskProductSelect">Select Product / SKU</label>
+              <select id="taskProductSelect"></select>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="lbl" for="taskQty">Qty of Product (4009: 1–5)</label>
+                <input id="taskQty" type="number" min="1" max="5" value="1" />
+              </div>
+              <div>
+                <label class="lbl" for="distanceMode">Distance Value (4003/4006)</label>
+                <select id="distanceMode">
+                  <option value="start" selected>Start Dist (xStart)</option>
+                  <option value="mid">Center Mid (xMid)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="box" id="dropTargetBox">
+            <div class="box-title">
+              <span>3. Rack / Slot &amp; Distance Fit</span>
+              <button id="btnAutoBest" class="small" type="button">Auto Best</button>
+            </div>
+
+            <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;cursor:pointer;">
+              <input id="chkAutoBest" type="checkbox" checked style="width:14px;height:14px;" />
+              Auto-select best Rack/Slot on Drop command
+            </label>
+
+            <div class="grid-2">
+              <div>
+                <label class="lbl" for="manualRackSelect">Target Rack</label>
+                <select id="manualRackSelect"></select>
+              </div>
+              <div>
+                <label class="lbl" for="manualSlotSelect">Target Slot / Row</label>
+                <select id="manualSlotSelect"></select>
+              </div>
+            </div>
+
+            <div>
+              <label class="lbl">Pickora Smart Suggestions</label>
+              <div id="suggestionsList" style="display:flex;flex-direction:column;gap:5px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Rack Config -->
+        <div id="tab-racks" class="panel-scroll" style="display:none;">
+          <div class="box">
+            <div class="box-title">
+              <span>Rack Layout &amp; Add Rack</span>
+              <button id="btnResetDemo" class="small" type="button">Reset Defaults</button>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="lbl" for="rackSpacingInput">Rack Gap Z (mm)</label>
+                <input id="rackSpacingInput" type="number" min="0" max="2000" value="460" />
+              </div>
+              <div>
+                <label class="lbl" for="newRackProfile">New Rack Profile</label>
+                <select id="newRackProfile">
+                  <option value="small">Small (160mm slot)</option>
+                  <option value="medium" selected>Medium (265mm slot)</option>
+                  <option value="large">Large (400mm slot)</option>
+                </select>
+              </div>
+            </div>
+            <button id="btnAddRack" class="primary" type="button">+ Add Rack (A–H)</button>
+          </div>
+
+          <div id="rackConfigList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <!-- Tab 3: Product Config -->
+        <div id="tab-products" class="panel-scroll" style="display:none;">
+          <div class="box">
+            <div class="box-title">Add New Product / SKU</div>
+            <div class="grid-2">
+              <div>
+                <label class="lbl" for="newProdSku">SKU</label>
+                <input id="newProdSku" type="text" value="SKU-NEW" />
+              </div>
+              <div>
+                <label class="lbl" for="newProdName">Name</label>
+                <input id="newProdName" type="text" value="Test Box" />
+              </div>
+            </div>
+            <div class="grid-3">
+              <div>
+                <label class="lbl" for="newProdW">Width (4007)</label>
+                <input id="newProdW" type="number" min="1" max="1600" value="100" />
+              </div>
+              <div>
+                <label class="lbl" for="newProdL">Length (4008)</label>
+                <input id="newProdL" type="number" min="1" max="1600" value="100" />
+              </div>
+              <div>
+                <label class="lbl" for="newProdH">Height (mm)</label>
+                <input id="newProdH" type="number" min="1" max="1000" value="100" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="lbl" for="newProdWeight">Weight (g)</label>
+                <input id="newProdWeight" type="number" min="1" max="50000" value="300" />
+              </div>
+              <div>
+                <label class="lbl" for="newProdSizeCat">Rack Size Match</label>
+                <select id="newProdSizeCat">
+                  <option value="auto" selected>Auto (by Height)</option>
+                  <option value="small">Small (1)</option>
+                  <option value="medium">Medium (2)</option>
+                  <option value="large">Large (3)</option>
+                </select>
+              </div>
+            </div>
+            <button id="btnAddProduct" class="primary" type="button">+ Add Product</button>
+          </div>
+
+          <div id="productConfigList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </aside>
+
+      <!-- Center Panel: 3D Scene & Placed Inventory -->
+      <main class="center-col">
+        <div class="viewport-wrap">
+          <div class="cam-controls">
+            <button class="cam-btn small" data-cam="isometric" type="button">Isometric</button>
+            <button class="cam-btn small" data-cam="front" type="button">Front</button>
+            <button class="cam-btn small" data-cam="side" type="button">Side</button>
+            <button class="cam-btn small" data-cam="top" type="button">Top</button>
+            <button class="cam-btn small" data-cam="reset" type="button">Reset</button>
+          </div>
+          <div id="viewport3d"></div>
+          <div id="overlay3d"></div>
+        </div>
+
+        <div class="inventory-bar">
+          <div class="inventory-head">
+            <span id="inventoryCountLabel">Placed Inventory (0 items)</span>
+            <button id="btnClearPlacements" class="small" type="button">Clear All Placed Items</button>
+          </div>
+          <div id="inventoryList" class="inventory-list"></div>
+        </div>
+      </main>
+
+      <!-- Right Panel: Distance Calculation + PLC Send -->
+      <aside class="panel right">
+        <div class="panel-scroll">
+          <div id="actionBanner" class="banner"></div>
+
+          <div class="box">
+            <div class="box-title">
+              <span>Pickup &amp; Drop Coordinates (Pickora)</span>
+              <span id="mFitBadge" style="font-size:11px;font-weight:800;">--</span>
+            </div>
+
+            <div class="grid-2">
+              <div class="metric-card" style="text-align:left;border-color:#7dd3fc;background:#f0f9ff;">
+                <div class="metric-lbl" style="color:#0369a1;">PICKUP (4001–4003)</div>
+                <div class="metric-val" id="mPickLoc" style="font-size:12px;margin-top:2px;">--</div>
+                <div class="mono" id="mPickCoords" style="font-size:11px;color:#334155;margin-top:2px;">--</div>
+              </div>
+              <div class="metric-card" style="text-align:left;border-color:#6ee7b7;background:#ecfdf5;">
+                <div class="metric-lbl" style="color:#047857;">DROP (4004–4006)</div>
+                <div class="metric-val" id="mDropLoc" style="font-size:12px;margin-top:2px;">--</div>
+                <div class="mono" id="mDropCoords" style="font-size:11px;color:#334155;margin-top:2px;">--</div>
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="metric-card">
+                <div class="metric-lbl">Start X (0mm)</div>
+                <div class="metric-val" id="mStartX">--</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-lbl">Mid X</div>
+                <div class="metric-val" id="mMidX">--</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-lbl">Height Y Mid</div>
+                <div class="metric-val" id="mMidY">--</div>
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="metric-card">
+                <div class="metric-lbl">Depth Z Mid</div>
+                <div class="metric-val" id="mMidZ">--</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-lbl">Lane Depth</div>
+                <div class="metric-val" id="mDepthCap">--</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-lbl">Fit Status</div>
+                <div class="metric-val" id="mFitStatus">--</div>
+              </div>
+            </div>
+            <div id="fitDetailText" style="font-size:11px;color:#475569;"></div>
+          </div>
+
+          <div class="box">
+            <div class="box-title">Robot Pick &amp; Drop Command (PLC 4001–4011)</div>
+            <table class="reg-table">
+              <thead>
+                <tr>
+                  <th>Addr</th>
+                  <th>Variable</th>
+                  <th>Send Val</th>
+                  <th>PLC Read</th>
+                </tr>
+              </thead>
+              <tbody id="plcPayloadBody"></tbody>
+            </table>
+
+            <div class="grid-2">
+              <div>
+                <label class="lbl" for="overrideExistingQty">Existing Qty Override (4011)</label>
+                <input id="overrideExistingQty" type="number" min="0" max="20" placeholder="Auto" />
+              </div>
+              <div style="display:flex;align-items:flex-end;">
+                <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;cursor:pointer;padding-bottom:6px;">
+                  <input id="chkAutoCommit" type="checkbox" checked style="width:15px;height:15px;" />
+                  Update 3D after Send
+                </label>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <button id="btnCmdPick" class="pick-btn" type="button" style="height:40px;font-size:13px;">
+                ▲ PICK (Rack → Out)
+              </button>
+              <button id="btnCmdDrop" class="primary" type="button" style="height:40px;font-size:13px;">
+                ▼ DROP (In → Rack)
+              </button>
+            </div>
+
+            <div class="grid-2">
+              <button id="btnSimPick" class="small" type="button">
+                Sim PICK in 3D (No PLC)
+              </button>
+              <button id="btnSimDrop" class="small" type="button">
+                Sim DROP in 3D (No PLC)
+              </button>
+            </div>
+
+            <div id="transferBtnWrap" style="display:none;gap:6px;" class="grid-2">
+              <button id="btnSendPlc" class="primary" type="button" style="height:36px;">
+                Send Transfer (4001–4011)
+              </button>
+              <button id="btnApply3dOnly" type="button" style="height:36px;">
+                Sim Transfer (3D)
+              </button>
+            </div>
+
+            <div id="lastCmdBox" class="mono" style="display:none;padding:7px 9px;border-radius:6px;background:#0f172a;color:#e2e8f0;font-size:11px;line-height:1.45;"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      DEFAULT_RACK_PROFILES,
+      RACK_NAMES,
+      buildPlacementFromPreview,
+      calculateRackSlots,
+      createDefaultDemoState,
+      createRackFromProfile,
+      findFifoPlacementBySku,
+      findProductSlotSuggestions,
+      getPlcRackIdFromName,
+      getPlcRackSizeCode,
+      getRackSlotPlacementPreview,
+      getSlotRowNumber,
+      normalizeRacksLayout,
+      rebalanceAllPlacements,
+    } from "/plannerEngine.js";
+    import { createRackViewport3D } from "/rack3d.js";
+
+    const $ = (id) => document.getElementById(id);
+
+    let demoState = createDefaultDemoState();
+    let operation = "INBOUND"; // INBOUND | OUTBOUND | TRANSFER
+    let selectedProductId = demoState.products[0]?.id || "";
+    let selectedRackId = demoState.racks[0]?.id || "";
+    let selectedSlotNumber = 1;
+    let selectedPickupPlacementId = "";
+    let activePlacementId = null;
+    let connected = false;
+    let lastPlcRead = null;
+    let pollTimer = null;
+
+    const viewport3d = createRackViewport3D($("viewport3d"), $("overlay3d"), {
+      onSelectRack: (rackId) => {
+        selectedRackId = rackId;
+        renderAll();
+      },
+      onSelectPlacement: (placementId, rackId) => {
+        activePlacementId = placementId;
+        selectedRackId = rackId;
+        if (operation === "OUTBOUND" || operation === "TRANSFER") {
+          selectedPickupPlacementId = placementId;
+        }
+        renderAll();
+      },
+    });
+
+    async function api(url, method = "GET", body = null) {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body !== null ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function showBanner(msg, type = "ok") {
+      const el = $("actionBanner");
+      if (!msg) {
+        el.className = "banner";
+        el.textContent = "";
+        return;
+      }
+      el.className = `banner ${type}`;
+      el.textContent = msg;
+    }
+
+    async function saveDemoState() {
+      try {
+        await api("/api/demo-state", "PUT", { state: demoState });
+      } catch {
+        // Keep responsive even if file save fails
+      }
+    }
+
+    async function loadDemoState() {
+      try {
+        const res = await api("/api/demo-state");
+        if (res.state && Array.isArray(res.state.racks) && res.state.racks.length > 0) {
+          demoState = res.state;
+          demoState.racks = normalizeRacksLayout(demoState.racks, demoState.rackSpacing ?? 460);
+          demoState.placements = rebalanceAllPlacements(demoState.placements || [], demoState.racks);
+        } else {
+          demoState = createDefaultDemoState();
+          await saveDemoState();
+        }
+      } catch {
+        demoState = createDefaultDemoState();
+      }
+      if (!demoState.products.some((p) => p.id === selectedProductId)) {
+        selectedProductId = demoState.products[0]?.id || "";
+      }
+      if (!demoState.racks.some((r) => r.id === selectedRackId)) {
+        selectedRackId = demoState.racks[0]?.id || "";
+      }
+    }
+
+    function getActiveProduct() {
+      if (operation === "TRANSFER") {
+        const p = demoState.placements.find((item) => item.id === selectedPickupPlacementId);
+        if (p) {
+          return (
+            demoState.products.find((prod) => prod.id === p.productId) || {
+              id: p.productId,
+              sku: p.sku,
+              name: p.productName || p.sku,
+              width: p.productWidth,
+              length: p.productLength,
+              height: p.productHeight,
+              weight: p.productWeight,
+              sizeCategory: "auto",
+            }
+          );
+        }
+      }
+      return demoState.products.find((p) => p.id === selectedProductId) || demoState.products[0] || null;
+    }
+
+    function formatStationName(val) {
+      const n = Number(val);
+      if (n === 101) return "I1 (Input 1 • ID 101)";
+      if (n === 102) return "I2 (Input 2 • ID 102)";
+      if (n === 111) return "O1 (Output 1 • ID 111)";
+      if (n === 112) return "O2 (Output 2 • ID 112)";
+      return `ID ${n}`;
+    }
+
+    function computeCurrentTask() {
+      const product = getActiveProduct();
+      const qty = Math.max(1, Math.min(5, Math.round(Number($("taskQty").value) || 1)));
+      const useMid = $("distanceMode").value === "mid";
+      const overrideExisting = $("overrideExistingQty").value.trim();
+      const allowManualPick = Boolean($("chkManualPickFallback")?.checked);
+
+      let pickupPlacement = null;
+      if (operation === "OUTBOUND") {
+        const selectedMatch = demoState.placements.find((p) => p.id === selectedPickupPlacementId);
+        const fifoForSku = product ? findFifoPlacementBySku(demoState.placements, product.sku) : null;
+        pickupPlacement =
+          selectedMatch && (!product || selectedMatch.sku === product.sku)
+            ? selectedMatch
+            : fifoForSku || selectedMatch || null;
+        if (pickupPlacement) {
+          selectedPickupPlacementId = pickupPlacement.id;
+        }
+      } else if (operation === "TRANSFER") {
+        pickupPlacement = demoState.placements.find((p) => p.id === selectedPickupPlacementId) || demoState.placements[0] || null;
+        if (pickupPlacement) selectedPickupPlacementId = pickupPlacement.id;
+      }
+
+      const suggestions =
+        product && (operation === "INBOUND" || operation === "TRANSFER")
+          ? findProductSlotSuggestions(product, demoState.racks, demoState.placements, demoState.rackProfiles)
+          : [];
+
+      const targetRack = demoState.racks.find((r) => r.id === selectedRackId) || demoState.racks[0] || null;
+      if (targetRack) {
+        const maxSlots = calculateRackSlots(targetRack).possibleSlots;
+        if (selectedSlotNumber > maxSlots) selectedSlotNumber = 1;
+      }
+
+      let dropPreview = null;
+      if (product && targetRack && (operation === "INBOUND" || operation === "TRANSFER")) {
+        dropPreview = getRackSlotPlacementPreview(
+          product,
+          targetRack,
+          demoState.placements,
+          selectedSlotNumber,
+          demoState.rackProfiles
+        );
+      }
+
+      let manualPickPreview = null;
+      if (operation === "OUTBOUND" && !pickupPlacement && allowManualPick && product && targetRack) {
+        manualPickPreview = getRackSlotPlacementPreview(
+          product,
+          targetRack,
+          demoState.placements,
+          selectedSlotNumber,
+          demoState.rackProfiles
+        );
+      }
+
+      // Build PLC registers 4001..4011
+      const plcValues = {
+        pickupRackId: 101,
+        pickupRowZ: 0,
+        pickupStartDistanceY: 0,
+        dropRackId: 111,
+        dropRow: 0,
+        dropStartDistance: 0,
+        productWidth: product ? Math.round(product.width) : 0,
+        productLength: product ? Math.round(product.length) : 0,
+        qtyOfProduct: qty,
+        rackSize: 1,
+        existingQuantity: 1,
+      };
+
+      let pickupTarget3d = null;
+      let dropTarget3d = null;
+      let pickupSummary = { loc: "--", coords: "--" };
+      let dropSummary = { loc: "--", coords: "--" };
+
+      if (operation === "INBOUND") {
+        plcValues.pickupRackId = Number($("inputStation").value) || 101;
+        plcValues.pickupRowZ = 0;
+        plcValues.pickupStartDistanceY = 0;
+        pickupSummary = {
+          loc: formatStationName(plcValues.pickupRackId),
+          coords: "Input Station (Row 0, Dist 0)",
+        };
+        if (dropPreview) {
+          plcValues.dropRackId = dropPreview.plcRackId;
+          plcValues.dropRow = dropPreview.rowNumber;
+          plcValues.dropStartDistance = Math.round(useMid ? dropPreview.xMid : dropPreview.xStart);
+          plcValues.rackSize = dropPreview.plcRackSize;
+          plcValues.existingQuantity =
+            overrideExisting !== "" ? Number(overrideExisting) : dropPreview.existingQtyInLane;
+          dropTarget3d = dropPreview;
+          dropSummary = {
+            loc: `Rack ${dropPreview.rackName} (ID ${dropPreview.plcRackId}) • Slot ${dropPreview.slotNumber} / Row ${dropPreview.rowNumber}`,
+            coords: `Start X:${Math.round(dropPreview.xStart)} | Mid X:${Math.round(dropPreview.xMid)} Y:${Math.round(dropPreview.yMid)} Z:${Math.round(dropPreview.zMid)} mm`,
+          };
+        }
+      } else if (operation === "OUTBOUND") {
+        if (pickupPlacement) {
+          const srcRack = demoState.racks.find((r) => r.id === pickupPlacement.rackId);
+          const sameLaneCount = demoState.placements.filter(
+            (p) => p.placeId === pickupPlacement.placeId
+          ).length;
+          plcValues.pickupRackId = srcRack ? srcRack.plcRackId : getPlcRackIdFromName(pickupPlacement.rackName);
+          plcValues.pickupRowZ = srcRack ? getSlotRowNumber(srcRack, pickupPlacement.slotNumber) : (pickupPlacement.rowNumber || 11);
+          plcValues.pickupStartDistanceY = Math.round(useMid ? pickupPlacement.xMid : pickupPlacement.xStart);
+          plcValues.rackSize = srcRack ? getPlcRackSizeCode(srcRack.sizeCategory) : 2;
+          plcValues.existingQuantity = overrideExisting !== "" ? Number(overrideExisting) : sameLaneCount;
+          pickupTarget3d = {
+            ...pickupPlacement,
+            rowNumber: plcValues.pickupRowZ,
+          };
+          pickupSummary = {
+            loc: `Rack ${pickupPlacement.rackName} (ID ${plcValues.pickupRackId}) • Slot ${pickupPlacement.slotNumber} / Row ${plcValues.pickupRowZ}`,
+            coords: `Start X:${Math.round(pickupPlacement.xStart)} | Mid X:${Math.round(pickupPlacement.xMid)} Y:${Math.round(pickupPlacement.yMid)} Z:${Math.round(pickupPlacement.zMid)} mm`,
+          };
+        } else if (manualPickPreview) {
+          plcValues.pickupRackId = manualPickPreview.plcRackId;
+          plcValues.pickupRowZ = manualPickPreview.rowNumber;
+          plcValues.pickupStartDistanceY = Math.round(useMid ? manualPickPreview.xMid : manualPickPreview.xStart);
+          plcValues.rackSize = manualPickPreview.plcRackSize;
+          plcValues.existingQuantity = overrideExisting !== "" ? Number(overrideExisting) : Math.max(manualPickPreview.existingQtyInLane, 1);
+          pickupTarget3d = manualPickPreview;
+          pickupSummary = {
+            loc: `Rack ${manualPickPreview.rackName} (ID ${manualPickPreview.plcRackId}) • Slot ${manualPickPreview.slotNumber} / Row ${manualPickPreview.rowNumber} [Manual]`,
+            coords: `Start X:${Math.round(manualPickPreview.xStart)} | Mid X:${Math.round(manualPickPreview.xMid)} Y:${Math.round(manualPickPreview.yMid)} Z:${Math.round(manualPickPreview.zMid)} mm`,
+          };
+        }
+        plcValues.dropRackId = Number($("outputStation").value) || 111;
+        plcValues.dropRow = 0;
+        plcValues.dropStartDistance = 0;
+        dropSummary = {
+          loc: formatStationName(plcValues.dropRackId),
+          coords: "Output Station (Row 0, Dist 0)",
+        };
+      } else if (operation === "TRANSFER") {
+        if (pickupPlacement) {
+          const srcRack = demoState.racks.find((r) => r.id === pickupPlacement.rackId);
+          plcValues.pickupRackId = srcRack ? srcRack.plcRackId : getPlcRackIdFromName(pickupPlacement.rackName);
+          plcValues.pickupRowZ = srcRack ? getSlotRowNumber(srcRack, pickupPlacement.slotNumber) : (pickupPlacement.rowNumber || 11);
+          plcValues.pickupStartDistanceY = Math.round(useMid ? pickupPlacement.xMid : pickupPlacement.xStart);
+          pickupTarget3d = { ...pickupPlacement, rowNumber: plcValues.pickupRowZ };
+          pickupSummary = {
+            loc: `Rack ${pickupPlacement.rackName} (ID ${plcValues.pickupRackId}) • Slot ${pickupPlacement.slotNumber} / Row ${plcValues.pickupRowZ}`,
+            coords: `Start X:${Math.round(pickupPlacement.xStart)} | Mid X:${Math.round(pickupPlacement.xMid)} Y:${Math.round(pickupPlacement.yMid)} Z:${Math.round(pickupPlacement.zMid)} mm`,
+          };
+        }
+        if (dropPreview) {
+          plcValues.dropRackId = dropPreview.plcRackId;
+          plcValues.dropRow = dropPreview.rowNumber;
+          plcValues.dropStartDistance = Math.round(useMid ? dropPreview.xMid : dropPreview.xStart);
+          plcValues.rackSize = dropPreview.plcRackSize;
+          plcValues.existingQuantity =
+            overrideExisting !== "" ? Number(overrideExisting) : dropPreview.existingQtyInLane;
+          dropTarget3d = dropPreview;
+          dropSummary = {
+            loc: `Rack ${dropPreview.rackName} (ID ${dropPreview.plcRackId}) • Slot ${dropPreview.slotNumber} / Row ${dropPreview.rowNumber}`,
+            coords: `Start X:${Math.round(dropPreview.xStart)} | Mid X:${Math.round(dropPreview.xMid)} Y:${Math.round(dropPreview.yMid)} Z:${Math.round(dropPreview.zMid)} mm`,
+          };
+        }
+      }
+
+      return {
+        product,
+        qty,
+        pickupPlacement,
+        manualPickPreview,
+        suggestions,
+        dropPreview,
+        plcValues,
+        pickupTarget3d,
+        dropTarget3d,
+        pickupSummary,
+        dropSummary,
+      };
+    }
+
+    function applyBestSuggestion(task) {
+      if (task.suggestions.length > 0) {
+        selectedRackId = task.suggestions[0].rackId;
+        selectedSlotNumber = task.suggestions[0].slotNumber;
+      }
+    }
+
+    function renderTaskControls(task) {
+      document.querySelectorAll(".op-btn").forEach((btn) => {
+        btn.className = `op-btn ${btn.dataset.op === operation ? "primary" : ""}`;
+      });
+
+      $("inboundPickupWrap").style.display = operation === "INBOUND" ? "block" : "none";
+      $("rackPickupWrap").style.display = operation !== "INBOUND" ? "block" : "none";
+      $("outboundDropWrap").style.display = operation === "OUTBOUND" ? "block" : "none";
+      $("dropTargetBox").style.display =
+        operation !== "OUTBOUND" || (Boolean($("chkManualPickFallback")?.checked) && !task.pickupPlacement)
+          ? "flex"
+          : "none";
+      $("productPickBox").style.display = operation === "TRANSFER" ? "none" : "flex";
+      $("transferBtnWrap").style.display = operation === "TRANSFER" ? "grid" : "none";
+
+      // Products dropdown
+      const prodSel = $("taskProductSelect");
+      prodSel.innerHTML = "";
+      for (const p of demoState.products) {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = `${p.sku} — ${p.name} (${p.width}x${p.length}x${p.height}mm)`;
+        prodSel.appendChild(opt);
+      }
+      if (selectedProductId) prodSel.value = selectedProductId;
+
+      // Pickup placement dropdown
+      const pickSel = $("pickupPlacementSelect");
+      pickSel.innerHTML = "";
+      if (demoState.placements.length === 0) {
+        const o = document.createElement("option");
+        o.value = "";
+        o.textContent = "No placed products yet (run Inbound first)";
+        pickSel.appendChild(o);
+      } else {
+        for (const pl of demoState.placements) {
+          const o = document.createElement("option");
+          o.value = pl.id;
+          o.textContent = `${pl.id} | ${pl.sku} (Rack ${pl.rackName} Slot ${pl.slotNumber}, Start ${Math.round(pl.xStart)}mm)`;
+          pickSel.appendChild(o);
+        }
+        if (selectedPickupPlacementId) pickSel.value = selectedPickupPlacementId;
+      }
+
+      // Manual rack/slot dropdown
+      const rSel = $("manualRackSelect");
+      rSel.innerHTML = "";
+      for (const r of demoState.racks) {
+        const o = document.createElement("option");
+        o.value = r.id;
+        o.textContent = `Rack ${r.name} (ID ${r.plcRackId} • ${r.sizeCategory})`;
+        rSel.appendChild(o);
+      }
+      if (selectedRackId) rSel.value = selectedRackId;
+
+      const activeRack = demoState.racks.find((r) => r.id === selectedRackId) || demoState.racks[0];
+      const sSel = $("manualSlotSelect");
+      sSel.innerHTML = "";
+      if (activeRack) {
+        const count = calculateRackSlots(activeRack).possibleSlots;
+        for (let s = 1; s <= count; s += 1) {
+          const rowNum = getSlotRowNumber(activeRack, s);
+          const o = document.createElement("option");
+          o.value = String(s);
+          o.textContent = `Slot ${s} (Row ${rowNum})`;
+          sSel.appendChild(o);
+        }
+        sSel.value = String(Math.min(selectedSlotNumber, count));
+      }
+
+      // Suggestions list
+      const sugEl = $("suggestionsList");
+      sugEl.innerHTML = "";
+      if (task.suggestions.length === 0) {
+        sugEl.innerHTML = `<div style="font-size:11px;color:#b91c1c;">No fitting slot found for current product dimensions/size category.</div>`;
+      } else {
+        task.suggestions.slice(0, 4).forEach((sug, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const isSel = sug.rackId === selectedRackId && sug.slotNumber === selectedSlotNumber;
+          btn.className = `suggestion-btn ${isSel ? "selected" : ""}`;
+          btn.innerHTML = `
+            <div style="display:flex;justify-content:space-between;width:100%;font-weight:700;font-size:12px;">
+              <span>${idx === 0 ? "★ Best: " : ""}Rack ${sug.rackName} Slot ${sug.slotNumber} (Row ${sug.rowNumber})</span>
+              <span class="mono">${Math.round(sug.xStart)}mm</span>
+            </div>
+            <div style="font-size:10px;color:#475569;">
+              ${sug.isExistingSkuLane ? "Same-SKU lane refill" : "New lane (+15mm clearance)"} • Depth ${sug.existingQtyInLane}/${sug.depthCapacity}
+            </div>
+          `;
+          btn.addEventListener("click", () => {
+            selectedRackId = sug.rackId;
+            selectedSlotNumber = sug.slotNumber;
+            renderAll();
+          });
+          sugEl.appendChild(btn);
+        });
+      }
+    }
+
+    function renderRackConfigList() {
+      $("rackSpacingInput").value = String(demoState.rackSpacing ?? 460);
+      const list = $("rackConfigList");
+      list.innerHTML = "";
+
+      demoState.racks.forEach((rack) => {
+        const card = document.createElement("div");
+        card.className = `item-card ${rack.id === selectedRackId ? "selected" : ""}`;
+        const slots = calculateRackSlots(rack);
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Rack ${rack.name} (PLC ID: ${rack.plcRackId}) • ${slots.possibleSlots} slots</strong>
+            <div style="display:flex;gap:4px;">
+              <button class="small btn-vis" type="button">${rack.isVisible !== false ? "Hide" : "Show"}</button>
+              <button class="small danger btn-del" type="button" ${demoState.racks.length <= 1 ? "disabled" : ""}>Remove</button>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div>
+              <label class="lbl">PLC Rack ID (4001/4)</label>
+              <input class="inp-plcid" type="number" min="1" max="20" value="${rack.plcRackId}" />
+            </div>
+            <div>
+              <label class="lbl">Size (4010)</label>
+              <select class="inp-cat">
+                <option value="small" ${rack.sizeCategory === "small" ? "selected" : ""}>Small (1)</option>
+                <option value="medium" ${rack.sizeCategory === "medium" ? "selected" : ""}>Medium (2)</option>
+                <option value="large" ${rack.sizeCategory === "large" ? "selected" : ""}>Large (3)</option>
+              </select>
+            </div>
+            <div>
+              <label class="lbl">Max Weight (kg)</label>
+              <input class="inp-maxkg" type="number" min="1" max="1000" value="${rack.maxWeightKg ?? 60}" />
+            </div>
+          </div>
+          <div class="grid-3">
+            <div>
+              <label class="lbl">Width (mm)</label>
+              <input class="inp-w" type="number" min="100" max="5000" value="${rack.width}" />
+            </div>
+            <div>
+              <label class="lbl">Height (mm)</label>
+              <input class="inp-h" type="number" min="300" max="5000" value="${rack.height}" />
+            </div>
+            <div>
+              <label class="lbl">Depth (mm)</label>
+              <input class="inp-d" type="number" min="50" max="2000" value="${rack.depth}" />
+            </div>
+          </div>
+          <div class="grid-3">
+            <div>
+              <label class="lbl">Slot H (mm)</label>
+              <input class="inp-sh" type="number" min="60" max="1500" value="${rack.slotHeight}" />
+            </div>
+            <div>
+              <label class="lbl">Base (mm)</label>
+              <input class="inp-base" type="number" min="0" max="1500" value="${rack.reservedBaseHeight ?? 400}" />
+            </div>
+            <div>
+              <label class="lbl">Clearance (mm)</label>
+              <input class="inp-clr" type="number" min="0" max="200" value="${rack.sideClearanceMm ?? 15}" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="lbl">Row Start (4002/5)</label>
+              <input class="inp-row0" type="number" min="1" max="90" value="${rack.rowStartNumber ?? 11}" />
+            </div>
+            <div>
+              <label class="lbl">Row Step</label>
+              <input class="inp-rstep" type="number" min="1" max="20" value="${rack.rowStep ?? 1}" />
+            </div>
+          </div>
+        `;
+
+        const updateRack = (patch) => {
+          demoState.racks = normalizeRacksLayout(
+            demoState.racks.map((r) => (r.id === rack.id ? { ...r, ...patch } : r)),
+            demoState.rackSpacing
+          );
+          demoState.placements = rebalanceAllPlacements(demoState.placements, demoState.racks);
+          saveDemoState();
+          renderAll();
+        };
+
+        card.querySelector(".btn-vis").addEventListener("click", () => updateRack({ isVisible: rack.isVisible === false }));
+        card.querySelector(".btn-del").addEventListener("click", () => {
+          if (demoState.racks.length <= 1) return;
+          demoState.racks = normalizeRacksLayout(
+            demoState.racks.filter((r) => r.id !== rack.id),
+            demoState.rackSpacing
+          );
+          demoState.placements = demoState.placements.filter((p) => p.rackId !== rack.id);
+          if (selectedRackId === rack.id) selectedRackId = demoState.racks[0]?.id || "";
+          saveDemoState();
+          renderAll();
+        });
+
+        card.querySelector(".inp-plcid").addEventListener("change", (e) => updateRack({ plcRackId: Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 1))) }));
+        card.querySelector(".inp-cat").addEventListener("change", (e) => {
+          const cat = e.target.value;
+          const prof = DEFAULT_RACK_PROFILES[cat];
+          updateRack({ sizeCategory: cat, slotHeight: prof.slotHeight, maxWeightKg: prof.maxWeightKg });
+        });
+        card.querySelector(".inp-maxkg").addEventListener("change", (e) => updateRack({ maxWeightKg: Math.max(1, Number(e.target.value) || 60) }));
+        card.querySelector(".inp-w").addEventListener("change", (e) => updateRack({ width: Math.max(100, Number(e.target.value) || 1600) }));
+        card.querySelector(".inp-h").addEventListener("change", (e) => updateRack({ height: Math.max(300, Number(e.target.value) || 2000) }));
+        card.querySelector(".inp-d").addEventListener("change", (e) => updateRack({ depth: Math.max(50, Number(e.target.value) || 260) }));
+        card.querySelector(".inp-sh").addEventListener("change", (e) => updateRack({ slotHeight: Math.max(60, Number(e.target.value) || 265) }));
+        card.querySelector(".inp-base").addEventListener("change", (e) => updateRack({ reservedBaseHeight: Math.max(0, Number(e.target.value) || 0) }));
+        card.querySelector(".inp-clr").addEventListener("change", (e) => updateRack({ sideClearanceMm: Math.max(0, Number(e.target.value) || 0) }));
+        card.querySelector(".inp-row0").addEventListener("change", (e) => updateRack({ rowStartNumber: Math.max(1, Math.min(90, Number(e.target.value) || 11)) }));
+        card.querySelector(".inp-rstep").addEventListener("change", (e) => updateRack({ rowStep: Math.max(1, Number(e.target.value) || 1) }));
+
+        list.appendChild(card);
+      });
+    }
+
+    function renderProductConfigList() {
+      const list = $("productConfigList");
+      list.innerHTML = "";
+      for (const prod of demoState.products) {
+        const card = document.createElement("div");
+        card.className = `item-card ${prod.id === selectedProductId ? "selected" : ""}`;
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>${prod.sku} — ${prod.name}</strong>
+            <button class="small danger btn-del" type="button" ${demoState.products.length <= 1 ? "disabled" : ""}>Remove</button>
+          </div>
+          <div class="grid-3">
+            <div>
+              <label class="lbl">Width (4007)</label>
+              <input class="inp-w" type="number" min="1" max="1600" value="${prod.width}" />
+            </div>
+            <div>
+              <label class="lbl">Length (4008)</label>
+              <input class="inp-l" type="number" min="1" max="1600" value="${prod.length}" />
+            </div>
+            <div>
+              <label class="lbl">Height (mm)</label>
+              <input class="inp-h" type="number" min="1" max="1000" value="${prod.height}" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="lbl">Weight (g)</label>
+              <input class="inp-wt" type="number" min="1" max="50000" value="${prod.weight || 100}" />
+            </div>
+            <div>
+              <label class="lbl">Size Category</label>
+              <select class="inp-cat">
+                <option value="auto" ${(!prod.sizeCategory || prod.sizeCategory === "auto") ? "selected" : ""}>Auto</option>
+                <option value="small" ${prod.sizeCategory === "small" ? "selected" : ""}>Small (1)</option>
+                <option value="medium" ${prod.sizeCategory === "medium" ? "selected" : ""}>Medium (2)</option>
+                <option value="large" ${prod.sizeCategory === "large" ? "selected" : ""}>Large (3)</option>
+              </select>
+            </div>
+          </div>
+        `;
+
+        const updateProd = (patch) => {
+          demoState.products = demoState.products.map((p) => (p.id === prod.id ? { ...p, ...patch } : p));
+          saveDemoState();
+          renderAll();
+        };
+
+        card.querySelector(".btn-del").addEventListener("click", () => {
+          if (demoState.products.length <= 1) return;
+          demoState.products = demoState.products.filter((p) => p.id !== prod.id);
+          if (selectedProductId === prod.id) selectedProductId = demoState.products[0]?.id || "";
+          saveDemoState();
+          renderAll();
+        });
+        card.querySelector(".inp-w").addEventListener("change", (e) => updateProd({ width: Math.max(1, Math.min(1600, Math.round(Number(e.target.value) || 1))) }));
+        card.querySelector(".inp-l").addEventListener("change", (e) => updateProd({ length: Math.max(1, Math.min(1600, Math.round(Number(e.target.value) || 1))) }));
+        card.querySelector(".inp-h").addEventListener("change", (e) => updateProd({ height: Math.max(1, Math.round(Number(e.target.value) || 1)) }));
+        card.querySelector(".inp-wt").addEventListener("change", (e) => updateProd({ weight: Math.max(1, Math.round(Number(e.target.value) || 100)) }));
+        card.querySelector(".inp-cat").addEventListener("change", (e) => updateProd({ sizeCategory: e.target.value }));
+
+        list.appendChild(card);
+      }
+    }
+
+    function renderDistanceAndPlcPanel(task) {
+      $("mPickLoc").textContent = task.pickupSummary?.loc || "--";
+      $("mPickCoords").textContent = task.pickupSummary?.coords || "--";
+      $("mDropLoc").textContent = task.dropSummary?.loc || "--";
+      $("mDropCoords").textContent = task.dropSummary?.coords || "--";
+
+      const target = task.dropTarget3d || task.pickupTarget3d;
+      $("mStartX").textContent = target ? `${Math.round(target.xStart)} mm` : "--";
+      $("mMidX").textContent = target ? `${Math.round(target.xMid)} mm` : "--";
+      $("mMidY").textContent = target ? `${Math.round(target.yMid)} mm` : "--";
+      $("mMidZ").textContent = target ? `${Math.round(target.zMid)} mm` : "--";
+      $("mDepthCap").textContent = task.dropPreview
+        ? `${task.dropPreview.existingQtyInLane}/${task.dropPreview.depthCapacity}`
+        : task.pickupTarget3d
+          ? `${task.plcValues.existingQuantity}/${task.pickupTarget3d.depthCapacity || "?"}`
+          : "--";
+
+      if (operation === "OUTBOUND") {
+        const hasTarget = Boolean(task.pickupPlacement || task.manualPickPreview);
+        const statusText = task.pickupPlacement ? "READY (FIFO)" : task.manualPickPreview ? "READY (MANUAL)" : "NO ITEM";
+        $("mFitStatus").textContent = statusText;
+        $("mFitStatus").style.color = hasTarget ? "#0284c7" : "#b91c1c";
+        $("mFitBadge").textContent = statusText;
+        $("mFitBadge").style.color = hasTarget ? "#0284c7" : "#b91c1c";
+        $("fitDetailText").textContent = task.pickupPlacement
+          ? `Auto FIFO pick ${task.pickupPlacement.id} (${task.pickupPlacement.sku}) -> Output ${$("outputStation").value === "111" ? "O1" : "O2"}`
+          : task.manualPickPreview
+            ? `Manual slot pick from Rack ${task.manualPickPreview.rackName} Row ${task.manualPickPreview.rowNumber} -> Output ${$("outputStation").value === "111" ? "O1" : "O2"}`
+            : "No placed product in 3D yet. Click DROP first or enable 'Use Target Rack/Slot if 3D has no placed box'.";
+      } else if (task.dropPreview) {
+        const dp = task.dropPreview;
+        $("mFitStatus").textContent = dp.canFit ? "FIT OK" : "BLOCKED";
+        $("mFitStatus").style.color = dp.canFit ? "#15803d" : "#b91c1c";
+        $("mFitBadge").textContent = dp.canFit ? "FIT OK" : "BLOCKED";
+        $("mFitBadge").style.color = dp.canFit ? "#15803d" : "#b91c1c";
+        const fails = [];
+        if (!dp.reasons.fitsSizeCategory) fails.push(`Need ${dp.requiredRackCategory} rack`);
+        if (!dp.reasons.fitsHeight) fails.push("Exceeds slot height");
+        if (!dp.reasons.fitsDepth) fails.push("Exceeds rack depth");
+        if (!dp.reasons.fitsWidth) fails.push("No width space");
+        if (!dp.reasons.hasLaneRoom) fails.push("Depth lane full");
+        if (!dp.reasons.fitsWeight) fails.push("Exceeds max weight");
+        $("fitDetailText").textContent = dp.canFit
+          ? `Lane ${dp.placeId} • Clearance ${dp.sideClearance}mm L/R • Remaining Width ${Math.round(dp.remainingWidth)}mm`
+          : `Blocked: ${fails.join(", ")}`;
+      }
+
+      const rows = [
+        [4001, "Pickup Rack ID", task.plcValues.pickupRackId],
+        [4002, "Pickup Row (Z)", task.plcValues.pickupRowZ],
+        [4003, "Pickup Start Dist (Y)", task.plcValues.pickupStartDistanceY],
+        [4004, "Drop Rack ID", task.plcValues.dropRackId],
+        [4005, "Drop Row Number", task.plcValues.dropRow],
+        [4006, "Drop Start Dist", task.plcValues.dropStartDistance],
+        [4007, "Product Width", task.plcValues.productWidth],
+        [4008, "Product Length", task.plcValues.productLength],
+        [4009, "Qty of Product", task.plcValues.qtyOfProduct],
+        [4010, "Rack Size (1-3)", task.plcValues.rackSize],
+        [4011, "Existing Quantity", task.plcValues.existingQuantity],
+      ];
+
+      const tbody = $("plcPayloadBody");
+      tbody.innerHTML = "";
+      for (const [addr, name, val] of rows) {
+        const regRead = lastPlcRead?.registers?.find((r) => r.plcAddress === addr);
+        const readVal = regRead ? regRead.rawValue : "--";
+        const match = regRead && Number(regRead.rawValue) === Number(val);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="mono"><strong>${addr}</strong></td>
+          <td>${name}</td>
+          <td class="mono"><strong>${val}</strong></td>
+          <td class="mono" style="color:${regRead ? (match ? "#15803d" : "#b45309") : "#64748b"}">${readVal}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderInventoryBar() {
+      $("inventoryCountLabel").textContent = `Placed Inventory (${demoState.placements.length} items)`;
+      const list = $("inventoryList");
+      list.innerHTML = "";
+      for (const p of demoState.placements) {
+        const chip = document.createElement("div");
+        chip.className = `inv-chip ${activePlacementId === p.id ? "active" : ""}`;
+        chip.innerHTML = `
+          <strong>${p.id}</strong>
+          <span>${p.sku}</span>
+          <button class="small" type="button" title="Remove item" style="height:20px;padding:0 5px;">x</button>
+        `;
+        chip.addEventListener("click", (e) => {
+          if (e.target.tagName === "BUTTON") {
+            demoState.placements = rebalanceAllPlacements(
+              demoState.placements.filter((item) => item.id !== p.id),
+              demoState.racks
+            );
+            if (activePlacementId === p.id) activePlacementId = null;
+            if (selectedPickupPlacementId === p.id) selectedPickupPlacementId = "";
+            saveDemoState();
+            renderAll();
+            return;
+          }
+          activePlacementId = p.id;
+          selectedRackId = p.rackId;
+          if (operation !== "INBOUND") selectedPickupPlacementId = p.id;
+          renderAll();
+        });
+        list.appendChild(chip);
+      }
+    }
+
+    function commitMoveToInventory(task) {
+      if (operation === "INBOUND") {
+        if (!task.product || !task.dropPreview || !task.dropPreview.canFit) {
+          throw new Error("Cannot place product in selected slot.");
+        }
+        let nextPlacements = [...demoState.placements];
+        let placedCount = 0;
+        const targetRack = demoState.racks.find((r) => r.id === selectedRackId);
+        for (let i = 0; i < task.qty; i += 1) {
+          const preview = getRackSlotPlacementPreview(
+            task.product,
+            targetRack,
+            nextPlacements,
+            selectedSlotNumber,
+            demoState.rackProfiles
+          );
+          if (!preview.canFit) break;
+          const created = buildPlacementFromPreview(
+            task.product,
+            preview,
+            new Date(Date.now() + i).toISOString()
+          );
+          nextPlacements.push(created);
+          activePlacementId = created.id;
+          placedCount += 1;
+        }
+        demoState.placements = rebalanceAllPlacements(nextPlacements, demoState.racks);
+        saveDemoState();
+        renderAll();
+        return placedCount;
+      }
+
+      if (operation === "OUTBOUND") {
+        if (!task.pickupPlacement) throw new Error("No placed product selected for Outbound.");
+        const laneItems = demoState.placements
+          .filter((p) => p.placeId === task.pickupPlacement.placeId)
+          .slice(0, task.qty);
+        const removeIds = new Set(laneItems.map((p) => p.id));
+        demoState.placements = rebalanceAllPlacements(
+          demoState.placements.filter((p) => !removeIds.has(p.id)),
+          demoState.racks
+        );
+        activePlacementId = null;
+        selectedPickupPlacementId = "";
+        saveDemoState();
+        renderAll();
+        return removeIds.size;
+      }
+
+      // TRANSFER
+      if (!task.pickupPlacement || !task.dropPreview || !task.dropPreview.canFit) {
+        throw new Error("Select a valid source item and fitting destination slot.");
+      }
+      const withoutSource = demoState.placements.filter((p) => p.id !== task.pickupPlacement.id);
+      const created = buildPlacementFromPreview(task.product, task.dropPreview, new Date().toISOString());
+      withoutSource.push(created);
+      demoState.placements = rebalanceAllPlacements(withoutSource, demoState.racks);
+      activePlacementId = created.id;
+      selectedPickupPlacementId = "";
+      saveDemoState();
+      renderAll();
+      return 1;
+    }
+
+    function renderAll() {
+      const task = computeCurrentTask();
+      renderTaskControls(task);
+      renderRackConfigList();
+      renderProductConfigList();
+      renderDistanceAndPlcPanel(task);
+      renderInventoryBar();
+      viewport3d.renderScene({
+        racks: demoState.racks,
+        placements: demoState.placements,
+        selectedRackId,
+        activePlacementId,
+        dropTarget: task.dropTarget3d,
+        pickupTarget: task.pickupTarget3d,
+        productDims: task.product,
+      });
+    }
+
+    function renderPlcBitsStrip(cmd) {
+      const strip = $("plcBitsStrip");
+      const labels = [
+        [0, "Ready"],
+        [1, "Homing"],
+        [2, "Get Move"],
+        [3, "Busy"],
+        [4, "Faulted"],
+        [5, "SW Healthy"],
+        [6, "Data Sent"],
+      ];
+      if (!cmd) {
+        strip.innerHTML = `<span class="mono">4015 Status: Not connected</span>`;
+        return;
+      }
+      const bitsHtml = labels
+        .map(([bit, name]) => {
+          const on = Boolean(cmd.allBits?.[bit]);
+          return `<span class="led-pill ${on ? "on" : ""} ${bit === 4 ? "fault" : ""}">B${bit} ${name}: ${on ? "1" : "0"}</span>`;
+        })
+        .join("");
+      strip.innerHTML = `<span class="mono">4015=${cmd.raw}</span> ${bitsHtml}`;
+    }
+
+    function updateConnUi(status) {
+      connected = Boolean(status.connected);
+      if (status.host) $("plcHost").value = status.host;
+      if (status.port) $("plcPort").value = String(status.port);
+      if (status.offsetMode) $("offsetMode").value = status.offsetMode;
+      $("connDot").className = `dot ${connected ? "ok" : ""}`;
+      $("connText").textContent = connected ? `Connected (${status.host}:${status.port})` : "Disconnected";
+      $("btnConnect").disabled = connected;
+      $("btnDisconnect").disabled = !connected;
+      if (!connected) renderPlcBitsStrip(null);
+    }
+
+    async function pollPlc() {
+      if (!connected) return;
+      try {
+        const data = await api("/api/read-all");
+        lastPlcRead = data;
+        renderPlcBitsStrip(data.commandFeedback);
+        const task = computeCurrentTask();
+        renderDistanceAndPlcPanel(task);
+      } catch {
+        const st = await api("/api/status").catch(() => null);
+        if (st) updateConnUi(st);
+      }
+    }
+
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(pollPlc, 500);
+    }
+
+    // Event bindings
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        $("tab-task").style.display = target === "task" ? "flex" : "none";
+        $("tab-racks").style.display = target === "racks" ? "flex" : "none";
+        $("tab-products").style.display = target === "products" ? "flex" : "none";
+      });
+    });
+
+    document.querySelectorAll(".op-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        operation = btn.dataset.op;
+        const task = computeCurrentTask();
+        if (operation === "INBOUND" || operation === "TRANSFER") {
+          applyBestSuggestion(task);
+        }
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll(".cam-btn").forEach((btn) => {
+      btn.addEventListener("click", () => viewport3d.applyCameraPreset(btn.dataset.cam));
+    });
+
+    $("taskProductSelect").addEventListener("change", (e) => {
+      selectedProductId = e.target.value;
+      const prod = demoState.products.find((p) => p.id === selectedProductId);
+      if (prod) {
+        const fifo = findFifoPlacementBySku(demoState.placements, prod.sku);
+        selectedPickupPlacementId = fifo ? fifo.id : "";
+      }
+      const task = computeCurrentTask();
+      if (operation !== "OUTBOUND" && $("chkAutoBest").checked) {
+        applyBestSuggestion(task);
+      }
+      renderAll();
+    });
+
+    $("pickupPlacementSelect").addEventListener("change", (e) => {
+      selectedPickupPlacementId = e.target.value;
+      activePlacementId = selectedPickupPlacementId || null;
+      const pl = demoState.placements.find((p) => p.id === selectedPickupPlacementId);
+      if (pl) {
+        const matchingProd = demoState.products.find((p) => p.id === pl.productId || p.sku === pl.sku);
+        if (matchingProd) selectedProductId = matchingProd.id;
+      }
+      renderAll();
+    });
+
+    $("manualRackSelect").addEventListener("change", (e) => {
+      selectedRackId = e.target.value;
+      selectedSlotNumber = 1;
+      renderAll();
+    });
+
+    $("manualSlotSelect").addEventListener("change", (e) => {
+      selectedSlotNumber = Number(e.target.value) || 1;
+      renderAll();
+    });
+
+    for (const id of ["inputStation", "outputStation", "taskQty", "distanceMode", "overrideExistingQty", "chkManualPickFallback", "chkAutoBest"]) {
+      $(id).addEventListener("change", renderAll);
+      $(id).addEventListener("input", renderAll);
+    }
+
+    $("btnAutoBest").addEventListener("click", () => {
+      const task = computeCurrentTask();
+      applyBestSuggestion(task);
+      renderAll();
+    });
+
+    $("rackSpacingInput").addEventListener("change", (e) => {
+      demoState.rackSpacing = Math.max(0, Number(e.target.value) || 0);
+      demoState.racks = normalizeRacksLayout(demoState.racks, demoState.rackSpacing);
+      saveDemoState();
+      renderAll();
+    });
+
+    $("btnAddRack").addEventListener("click", () => {
+      const usedNames = new Set(demoState.racks.map((r) => r.name));
+      const nextName = RACK_NAMES.find((n) => !usedNames.has(n));
+      if (!nextName) {
+        showBanner("Maximum 8 racks (A–H) supported by PLC Register 4001/4004.", "warn");
+        return;
+      }
+      const cat = $("newRackProfile").value || "medium";
+      const created = createRackFromProfile({ name: nextName, sizeCategory: cat, profiles: demoState.rackProfiles });
+      demoState.racks = normalizeRacksLayout([...demoState.racks, created], demoState.rackSpacing);
+      selectedRackId = created.id;
+      saveDemoState();
+      renderAll();
+      showBanner(`Added Rack ${created.name} (PLC ID ${created.plcRackId})`, "ok");
+    });
+
+    $("btnAddProduct").addEventListener("click", () => {
+      const sku = $("newProdSku").value.trim() || `SKU-${demoState.products.length + 1}`;
+      const name = $("newProdName").value.trim() || sku;
+      const width = Math.max(1, Math.min(1600, Math.round(Number($("newProdW").value) || 100)));
+      const length = Math.max(1, Math.min(1600, Math.round(Number($("newProdL").value) || 100)));
+      const height = Math.max(1, Math.round(Number($("newProdH").value) || 100));
+      const weight = Math.max(1, Math.round(Number($("newProdWeight").value) || 300));
+      const sizeCategory = $("newProdSizeCat").value || "auto";
+      const prod = {
+        id: `prod-${Date.now().toString(36)}`,
+        sku,
+        name,
+        category: sizeCategory,
+        sizeCategory,
+        width,
+        length,
+        height,
+        weight,
+        defaultQty: 1,
+      };
+      demoState.products.push(prod);
+      selectedProductId = prod.id;
+      saveDemoState();
+      renderAll();
+      showBanner(`Added product ${sku} (${width}x${length}x${height}mm)`, "ok");
+    });
+
+    $("btnClearPlacements").addEventListener("click", () => {
+      demoState.placements = [];
+      activePlacementId = null;
+      selectedPickupPlacementId = "";
+      saveDemoState();
+      renderAll();
+      showBanner("Cleared all placed items in 3D view.", "ok");
+    });
+
+    $("btnResetDemo").addEventListener("click", () => {
+      demoState = createDefaultDemoState();
+      selectedRackId = demoState.racks[0]?.id || "";
+      selectedProductId = demoState.products[0]?.id || "";
+      selectedSlotNumber = 1;
+      activePlacementId = null;
+      selectedPickupPlacementId = "";
+      saveDemoState();
+      renderAll();
+      showBanner("Reset racks and products to Pickora defaults.", "ok");
+    });
+
+    $("btnConnect").addEventListener("click", async () => {
+      showBanner("");
+      try {
+        const status = await api("/api/connect", "POST", {
+          host: $("plcHost").value.trim(),
+          port: Number($("plcPort").value),
+          unitId: 1,
+          offsetMode: $("offsetMode").value,
+          floatScale: 1,
+          writeMode: "fc16",
+          timeoutMs: 2000,
+        });
+        updateConnUi(status);
+        await pollPlc();
+        startPolling();
+        showBanner(`Connected to PLC ${status.host}:${status.port}`, "ok");
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+    });
+
+    $("btnDisconnect").addEventListener("click", async () => {
+      if (pollTimer) clearInterval(pollTimer);
+      try {
+        const status = await api("/api/disconnect", "POST", {});
+        updateConnUi(status);
+        showBanner("Disconnected from PLC.", "warn");
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+    });
+
+    $("offsetMode").addEventListener("change", async () => {
+      try {
+        await api("/api/config", "POST", { offsetMode: $("offsetMode").value, floatScale: 1 });
+        if (connected) await pollPlc();
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+    });
+
+    $("btnHealthyOn").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/write-bit", "POST", { bit: 5, value: true, preserveOtherBits: true });
+        renderPlcBitsStrip(res.commandFeedback);
+        showBanner(`Bit 5 Software Healthy = ON (4015 = ${res.writtenValue})`, "ok");
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+    });
+
+    $("btnHealthyOff").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/write-bit", "POST", { bit: 5, value: false, preserveOtherBits: true });
+        renderPlcBitsStrip(res.commandFeedback);
+        showBanner(`Bit 5 Software Healthy = OFF (4015 = ${res.writtenValue})`, "ok");
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+    });
+
+    function logLastCommand(label, task, durationMs, isSim = false) {
+      const box = $("lastCmdBox");
+      box.style.display = "block";
+      const time = new Date().toLocaleTimeString();
+      const v = task.plcValues;
+      box.innerHTML = `
+        <div><strong>[${time}] ${label}</strong> ${isSim ? "(3D SIM ONLY)" : `-> PLC OK (${durationMs} ms, Bit 6=1)`}</div>
+        <div>PICKUP: RackID=<strong>${v.pickupRackId}</strong> Row=<strong>${v.pickupRowZ}</strong> Dist=<strong>${v.pickupStartDistanceY}mm</strong> | ${task.pickupSummary.coords}</div>
+        <div>DROP&nbsp;&nbsp;: RackID=<strong>${v.dropRackId}</strong> Row=<strong>${v.dropRow}</strong> Dist=<strong>${v.dropStartDistance}mm</strong> | ${task.dropSummary.coords}</div>
+        <div>ITEM&nbsp;&nbsp;: W=${v.productWidth} L=${v.productLength} Qty=${v.qtyOfProduct} RackSize=${v.rackSize} Existing=${v.existingQuantity}</div>
+      `;
+    }
+
+    async function runRobotCommand(targetOp, { sendToPlc = true } = {}) {
+      showBanner("");
+      operation = targetOp;
+
+      if (targetOp === "INBOUND") {
+        const preTask = computeCurrentTask();
+        if ($("chkAutoBest")?.checked) {
+          applyBestSuggestion(preTask);
+        }
+      } else if (targetOp === "OUTBOUND") {
+        const selectedProd = demoState.products.find((p) => p.id === selectedProductId);
+        const fifo = selectedProd ? findFifoPlacementBySku(demoState.placements, selectedProd.sku) : null;
+        if (fifo) {
+          selectedPickupPlacementId = fifo.id;
+          activePlacementId = fifo.id;
+        }
+      }
+
+      const task = computeCurrentTask();
+      renderAll();
+
+      if (targetOp === "INBOUND" && (!task.dropPreview || !task.dropPreview.canFit)) {
+        showBanner("No fitting rack slot found for this product. Check Rack Config or Product dimensions.", "err");
+        return;
+      }
+      if (targetOp === "OUTBOUND" && !task.pickupPlacement && !task.manualPickPreview) {
+        showBanner("No placed item found for Outbound Pick. Run DROP first or enable 'Use Target Rack/Slot if 3D has no placed box'.", "err");
+        return;
+      }
+      if (targetOp === "TRANSFER" && (!task.pickupPlacement || !task.dropPreview || !task.dropPreview.canFit)) {
+        showBanner("Select a valid placed item and fitting destination slot for Transfer.", "err");
+        return;
+      }
+
+      const opLabel = targetOp === "INBOUND" ? "DROP" : targetOp === "OUTBOUND" ? "PICK" : "TRANSFER";
+
+      if (!sendToPlc) {
+        try {
+          if (targetOp === "OUTBOUND" && !task.pickupPlacement) {
+            showBanner("3D inventory is empty for this SKU — simulated Pick coordinates shown in panel (run Sim DROP first to populate 3D boxes).", "warn");
+            logLastCommand(`${opLabel} (COORD PREVIEW)`, task, 0, true);
+            return;
+          }
+          const count = commitMoveToInventory(task);
+          logLastCommand(opLabel, task, 0, true);
+          showBanner(`Simulated ${opLabel} in 3D (${count} item${count === 1 ? "" : "s"}) without PLC write.`, "ok");
+        } catch (err) {
+          showBanner(err.message, "err");
+        }
+        return;
+      }
+
+      try {
+        const res = await api("/api/write-fields", "POST", {
+          values: task.plcValues,
+          includeSpare: false,
+          verifyAfterWrite: true,
+        });
+        if (res.readResult) {
+          lastPlcRead = res.readResult;
+          renderPlcBitsStrip(res.readResult.commandFeedback);
+        }
+        let msg = `Sent ${opLabel} (4001–4011) to PLC in ${res.writeResult.durationMs} ms`;
+        if ($("chkAutoCommit").checked && (targetOp !== "OUTBOUND" || task.pickupPlacement)) {
+          const count = commitMoveToInventory(task);
+          msg += ` & updated 3D (${count} item${count === 1 ? "" : "s"}).`;
+        } else {
+          renderDistanceAndPlcPanel(computeCurrentTask());
+        }
+        logLastCommand(opLabel, task, res.writeResult.durationMs, false);
+        showBanner(msg, "ok");
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+    }
+
+    $("btnCmdDrop").addEventListener("click", () => runRobotCommand("INBOUND", { sendToPlc: true }));
+    $("btnCmdPick").addEventListener("click", () => runRobotCommand("OUTBOUND", { sendToPlc: true }));
+    $("btnSimDrop").addEventListener("click", () => runRobotCommand("INBOUND", { sendToPlc: false }));
+    $("btnSimPick").addEventListener("click", () => runRobotCommand("OUTBOUND", { sendToPlc: false }));
+    $("btnSendPlc").addEventListener("click", () => runRobotCommand("TRANSFER", { sendToPlc: true }));
+    $("btnApply3dOnly").addEventListener("click", () => runRobotCommand("TRANSFER", { sendToPlc: false }));
+
+    // Startup
+    await loadDemoState();
+    const initialTask = computeCurrentTask();
+    applyBestSuggestion(initialTask);
+    renderAll();
+
+    api("/api/status").then((st) => {
+      updateConnUi(st);
+      if (st.connected) {
+        pollPlc();
+        startPolling();
+      }
+    }).catch(() => {});
+  </script>
+</body>
+</html>

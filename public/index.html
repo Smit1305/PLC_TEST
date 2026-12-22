@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PLC Connection &amp; Status Test</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 20px;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+
+    .dot.ok {
+      background: #16a34a;
+    }
+
+    .conn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #475569;
+    }
+
+    input, select {
+      height: 36px;
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      color: #0f172a;
+    }
+
+    button {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #fff;
+    }
+
+    button.danger {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #fff;
+    }
+
+    button.small {
+      height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .error-msg {
+      display: none;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #fee2e2;
+      color: #b91c1c;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .ok-msg {
+      display: none;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #dcfce7;
+      color: #15803d;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: middle;
+    }
+
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: #475569;
+      background: #f8fafc;
+    }
+
+    tr.spare-row {
+      background: #fef9c3;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    .badge.ok {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .badge.warn {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    .badge.err {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    .bits-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+
+    .bit-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bit-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bit-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .bit-actions button {
+      flex: 1;
+      height: 28px;
+      font-size: 12px;
+      padding: 0 8px;
+    }
+
+    .bit-box.on {
+      background: #f0fdf4;
+      border-color: #22c55e;
+    }
+
+    .bit-box.fault.on {
+      background: #fef2f2;
+      border-color: #ef4444;
+    }
+
+    .bit-title {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .bit-sub {
+      font-size: 11px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- PLC Connection -->
+    <section class="card">
+      <div class="header-row">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h1>PLC Modbus TCP Test</h1>
+          <a href="/" style="text-decoration:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;background:#0f766e;color:#fff;">Register Test</a>
+          <a href="/demo" style="text-decoration:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;">Robot Demo &amp; 3D</a>
+          <a href="/positions" style="text-decoration:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;">Pick/Drop X,Y,Z,G1,G2</a>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div class="status-pill">
+            <span id="connDot" class="dot"></span>
+            <span id="connText">Disconnected</span>
+          </div>
+          <div class="status-pill">
+            <span id="latencyText" class="mono">-- ms</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="conn-row">
+        <div class="field" style="min-width:160px;">
+          <label for="plcHost">PLC IP Address</label>
+          <input id="plcHost" type="text" value="192.168.1.10" />
+        </div>
+        <div class="field" style="width:90px;">
+          <label for="plcPort">Port</label>
+          <input id="plcPort" type="number" value="502" min="1" max="65535" />
+        </div>
+        <div class="field" style="width:165px;">
+          <label for="offsetMode">Address Base</label>
+          <select id="offsetMode">
+            <option value="literal" selected>4001 -&gt; 4001 (D4001)</option>
+            <option value="one-based">4001 -&gt; 0 (Standard)</option>
+            <option value="zero-based">4001 -&gt; 1 (Shift +1)</option>
+          </select>
+        </div>
+        <div class="field" style="width:115px;">
+          <label for="writeMode">Write FC</label>
+          <select id="writeMode">
+            <option value="fc16" selected>FC16 (Multi)</option>
+            <option value="fc06">FC06 (Single)</option>
+          </select>
+        </div>
+        <button id="btnConnect" class="primary" type="button">Connect</button>
+        <button id="btnDisconnect" class="danger" type="button" disabled>Disconnect</button>
+        <button id="btnRead" type="button">Read Status</button>
+        <button id="btnWriteAll" class="primary" type="button">Write Data to PLC</button>
+      </div>
+
+      <div id="errorBox" class="error-msg"></div>
+      <div id="okBox" class="ok-msg"></div>
+    </section>
+
+    <!-- Sheet Registers 4001-4014 -->
+    <section class="card">
+      <div class="header-row">
+        <h2>PLC Address Mapping (4001 – 4014)</h2>
+        <span id="lastSyncText" class="bit-sub">Not read yet</span>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>PLC Address</th>
+              <th>Section</th>
+              <th>Variables</th>
+              <th>Write Value (Software → PLC)</th>
+              <th>PLC Read Back</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="sheetBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Command / Feedback Register 4015 -->
+    <section class="card">
+      <div class="header-row">
+        <div>
+          <h2>Command / Feedback Status (PLC Address 4015 — Bit 0 to Bit 15)</h2>
+          <div class="bit-sub" id="raw4015Text">Register 4015 Value: --</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="raw4015Input" type="number" min="0" max="65535" value="0" style="width:100px;height:30px;" />
+          <button id="btnWrite4015Raw" class="primary small" type="button">Write 4015</button>
+          <button id="btnClearAllBits" class="small" type="button">Reset All Bits (0)</button>
+        </div>
+      </div>
+
+      <div class="bits-grid" id="bitsGrid"></div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { COMMAND_BITS, REGISTER_DEFINITIONS, decodeCommandBits, toProtocolAddress } from "/registerMap.js";
+
+    const values = {
+      pickupRackId: 1,
+      pickupRowZ: 11,
+      pickupStartDistanceY: 0,
+      dropRackId: 1,
+      dropRow: 11,
+      dropStartDistance: 0,
+      productWidth: 100,
+      productLength: 100,
+      qtyOfProduct: 1,
+      rackSize: 1,
+      existingQuantity: 1,
+      spare4012: 0,
+      spare4013: 0,
+      spare4014: 0,
+    };
+
+    let lastRead = null;
+    let pollTimer = null;
+    let connected = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showError(msg) {
+      const box = $("errorBox");
+      if (!msg) {
+        box.style.display = "none";
+        box.textContent = "";
+      } else {
+        box.style.display = "block";
+        box.textContent = msg;
+        $("okBox").style.display = "none";
+      }
+    }
+
+    function showOk(msg) {
+      const box = $("okBox");
+      if (!msg) {
+        box.style.display = "none";
+        box.textContent = "";
+      } else {
+        box.style.display = "block";
+        box.textContent = msg;
+      }
+    }
+
+    async function api(url, method = "GET", body = null) {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body !== null ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function setConnectionUi(status) {
+      connected = Boolean(status.connected);
+      if (status.host) $("plcHost").value = status.host;
+      if (status.port) $("plcPort").value = String(status.port);
+      if (status.offsetMode) $("offsetMode").value = status.offsetMode;
+      if (status.writeMode) $("writeMode").value = status.writeMode;
+
+      $("connDot").className = `dot ${connected ? "ok" : ""}`;
+      $("connText").textContent = connected
+        ? `Connected (${status.host}:${status.port})`
+        : "Disconnected";
+      $("latencyText").textContent =
+        status.lastLatencyMs != null ? `${status.lastLatencyMs} ms` : "-- ms";
+      $("btnConnect").disabled = connected;
+      $("btnDisconnect").disabled = !connected;
+      if (status.lastError) showError(status.lastError);
+      else showError("");
+    }
+
+    function computeExpectedRaw(def, val) {
+      const num = Number(val);
+      if (!Number.isFinite(num)) return 0;
+      return Math.round(num);
+    }
+
+    function initSheetTable() {
+      const tbody = $("sheetBody");
+      tbody.innerHTML = "";
+      const editableDefs = REGISTER_DEFINITIONS.filter((d) => d.plcAddress <= 4014);
+      const offsetMode = $("offsetMode").value;
+
+      for (const def of editableDefs) {
+        const tr = document.createElement("tr");
+        if (def.plcAddress >= 4012) tr.className = "spare-row";
+
+        let inputEl;
+        if (def.options) {
+          inputEl = document.createElement("select");
+          for (const opt of def.options) {
+            const o = document.createElement("option");
+            o.value = String(opt.value);
+            o.textContent = opt.label;
+            inputEl.appendChild(o);
+          }
+          inputEl.value = String(values[def.key]);
+          inputEl.addEventListener("change", (e) => {
+            values[def.key] = Number(e.target.value);
+            updateSheetReadValues();
+          });
+        } else {
+          inputEl = document.createElement("input");
+          inputEl.type = "number";
+          inputEl.min = String(def.min);
+          inputEl.max = String(def.max);
+          inputEl.step = String(def.step || 1);
+          inputEl.value = String(values[def.key]);
+          inputEl.style.width = "140px";
+          inputEl.addEventListener("input", (e) => {
+            values[def.key] = e.target.value === "" ? 0 : Number(e.target.value);
+            updateSheetReadValues();
+          });
+        }
+
+        const btnWrite = document.createElement("button");
+        btnWrite.type = "button";
+        btnWrite.className = "small";
+        btnWrite.textContent = "Write";
+        btnWrite.addEventListener("click", async () => {
+          showError("");
+          try {
+            const res = await api("/api/write-register", "POST", {
+              plcAddress: def.plcAddress,
+              value: values[def.key],
+            });
+            showOk(`Write OK (${res.writeResult.functionCode}): PLC ${def.plcAddress} [addr ${res.writeResult.startProtocolAddress}] = ${values[def.key]} (raw ${res.rawValue})`);
+            await readStatus(true);
+          } catch (err) {
+            showError(err.message);
+          }
+        });
+
+        const protoAddr = toProtocolAddress(def.plcAddress, offsetMode);
+        tr.innerHTML = `
+          <td class="mono">
+            <strong>${def.plcAddress}</strong>
+            <div class="bit-sub" id="proto-${def.plcAddress}">addr: ${protoAddr}</div>
+          </td>
+          <td>${def.section}</td>
+          <td>
+            <div><strong>${def.variable}</strong></div>
+            <div class="bit-sub">${def.dataType} (${def.rangeText})${def.remark ? ` — ${def.remark}` : ""}</div>
+          </td>
+          <td></td>
+          <td class="mono" id="read-${def.plcAddress}"><strong>--</strong></td>
+          <td></td>
+        `;
+
+        tr.children[3].appendChild(inputEl);
+        tr.children[5].appendChild(btnWrite);
+        tbody.appendChild(tr);
+      }
+    }
+
+    function updateSheetReadValues() {
+      const editableDefs = REGISTER_DEFINITIONS.filter((d) => d.plcAddress <= 4014);
+      const offsetMode = $("offsetMode").value;
+      for (const def of editableDefs) {
+        const protoEl = $(`proto-${def.plcAddress}`);
+        if (protoEl) protoEl.textContent = `addr: ${toProtocolAddress(def.plcAddress, offsetMode)}`;
+
+        const cell = $(`read-${def.plcAddress}`);
+        if (!cell) continue;
+        const regRead = lastRead?.registers?.find((r) => r.plcAddress === def.plcAddress);
+        if (!regRead) {
+          cell.innerHTML = `<strong>--</strong>`;
+          continue;
+        }
+        const expectedRaw = computeExpectedRaw(def, values[def.key]);
+        const isMatch = Number(expectedRaw) === Number(regRead.rawValue);
+        cell.innerHTML = `
+          <strong>${regRead.rawValue}</strong>
+          <span class="badge ${isMatch ? "ok" : "warn"}">${isMatch ? "MATCH" : `EXP ${expectedRaw}`}</span>
+        `;
+      }
+    }
+
+    async function writeBit(bitIndex, targetOn) {
+      showError("");
+      try {
+        let res;
+        try {
+          res = await api("/api/write-bit", "POST", {
+            bit: bitIndex,
+            value: targetOn,
+            preserveOtherBits: true,
+          });
+        } catch (err) {
+          if (!String(err.message).includes("not found")) throw err;
+          const currentRaw = lastRead?.commandFeedback?.raw ?? 0;
+          const nextRaw = targetOn ? (currentRaw | (1 << bitIndex)) : (currentRaw & ~(1 << bitIndex));
+          await api("/api/write-register", "POST", {
+            plcAddress: 4015,
+            value: nextRaw & 0xffff,
+            isRaw: true,
+          });
+          await readStatus(true);
+          showOk(`Write OK: Register 4015 Bit ${bitIndex} = ${targetOn ? "ON (1)" : "OFF (0)"} (value ${nextRaw & 0xffff})`);
+          return;
+        }
+        showOk(`Write OK: Register 4015 Bit ${bitIndex} = ${targetOn ? "ON (1)" : "OFF (0)"} (value ${res.writtenValue})`);
+        if (res.readResult) {
+          lastRead = res.readResult;
+          updateSheetReadValues();
+        }
+        renderBits(res.commandFeedback);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function renderBits(cmd) {
+      const grid = $("bitsGrid");
+      grid.innerHTML = "";
+      const decoded = cmd || decodeCommandBits(0);
+      $("raw4015Text").textContent = cmd
+        ? `Register 4015 Value: ${decoded.raw} (binary: ${decoded.binary})`
+        : "Register 4015 Value: --";
+
+      for (const b of COMMAND_BITS) {
+        const on = Boolean(decoded.allBits?.[b.bit] ?? decoded.bits[b.key]);
+        const bitValue = 1 << b.bit;
+        const box = document.createElement("div");
+        box.className = `bit-box ${on ? "on" : ""} ${b.key === "robotFaulted" ? "fault" : ""}`;
+
+        const top = document.createElement("div");
+        top.className = "bit-top";
+        top.innerHTML = `
+          <div>
+            <div class="bit-title">Bit ${b.bit}: ${b.label}</div>
+            <div class="bit-sub">${b.direction} | Val: ${bitValue}</div>
+          </div>
+          <span class="badge ${on ? (b.key === "robotFaulted" ? "err" : "ok") : ""}">
+            ${on ? "ON (1)" : "OFF (0)"}
+          </span>
+        `;
+
+        const actions = document.createElement("div");
+        actions.className = "bit-actions";
+
+        const btnOn = document.createElement("button");
+        btnOn.type = "button";
+        btnOn.className = on ? "primary" : "";
+        btnOn.textContent = "ON (1)";
+        btnOn.addEventListener("click", () => writeBit(b.bit, true));
+
+        const btnOff = document.createElement("button");
+        btnOff.type = "button";
+        btnOff.textContent = "OFF (0)";
+        btnOff.addEventListener("click", () => writeBit(b.bit, false));
+
+        actions.append(btnOn, btnOff);
+        box.append(top, actions);
+        grid.appendChild(box);
+      }
+    }
+
+    async function readStatus(silent = false) {
+      try {
+        const data = await api("/api/read-all");
+        lastRead = data;
+        $("latencyText").textContent = `${data.durationMs} ms`;
+        $("lastSyncText").textContent = `Last read: ${new Date(data.timestamp).toLocaleTimeString()} (${data.durationMs} ms | ${data.offsetMode})`;
+        updateSheetReadValues();
+        renderBits(data.commandFeedback);
+        if (!silent) showOk(`Read OK: 4001–4015 updated in ${data.durationMs} ms`);
+        showError("");
+      } catch (err) {
+        if (!silent) showError(err.message);
+        const st = await api("/api/status").catch(() => null);
+        if (st) setConnectionUi(st);
+      }
+    }
+
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(() => {
+        if (connected) readStatus(true);
+      }, 500);
+    }
+
+    async function syncConfigChange() {
+      try {
+        await api("/api/config", "POST", {
+          offsetMode: $("offsetMode").value,
+          floatScale: 1,
+          writeMode: $("writeMode").value,
+        });
+        updateSheetReadValues();
+        if (connected) await readStatus(false);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    $("offsetMode").addEventListener("change", syncConfigChange);
+    $("writeMode").addEventListener("change", syncConfigChange);
+
+    $("btnConnect").addEventListener("click", async () => {
+      showError("");
+      showOk("");
+      try {
+        const status = await api("/api/connect", "POST", {
+          host: $("plcHost").value.trim(),
+          port: Number($("plcPort").value),
+          unitId: 1,
+          offsetMode: $("offsetMode").value,
+          floatScale: 1,
+          writeMode: $("writeMode").value,
+          timeoutMs: 2000,
+        });
+        setConnectionUi(status);
+        await readStatus(false);
+        startPolling();
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+
+    $("btnDisconnect").addEventListener("click", async () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      showOk("");
+      try {
+        const status = await api("/api/disconnect", "POST", {});
+        setConnectionUi(status);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+
+    $("btnRead").addEventListener("click", () => readStatus(false));
+
+    $("btnWriteAll").addEventListener("click", async () => {
+      showError("");
+      try {
+        const res = await api("/api/write-fields", "POST", {
+          values,
+          includeSpare: true,
+          verifyAfterWrite: true,
+          writeMode: $("writeMode").value,
+        });
+        showOk(`Write OK (${res.writeResult.functionCode}): wrote 4001–4014 in ${res.writeResult.durationMs} ms`);
+        if (res.readResult) {
+          lastRead = res.readResult;
+          $("latencyText").textContent = `${res.readResult.durationMs} ms`;
+          $("lastSyncText").textContent = `Wrote & verified at ${new Date().toLocaleTimeString()}`;
+          updateSheetReadValues();
+          renderBits(res.readResult.commandFeedback);
+        }
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+
+    $("btnWrite4015Raw").addEventListener("click", async () => {
+      showError("");
+      try {
+        const val = Math.max(0, Math.min(65535, Math.round(Number($("raw4015Input").value) || 0)));
+        await api("/api/write-register", "POST", {
+          plcAddress: 4015,
+          value: val,
+          isRaw: true,
+        });
+        showOk(`Write OK: Register 4015 = ${val}`);
+        await readStatus(true);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+
+    $("btnClearAllBits").addEventListener("click", async () => {
+      showError("");
+      try {
+        await api("/api/write-register", "POST", {
+          plcAddress: 4015,
+          value: 0,
+          isRaw: true,
+        });
+        showOk("Write OK: Register 4015 reset to 0 (all bits OFF)");
+        await readStatus(true);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+
+    initSheetTable();
+    renderBits(null);
+    api("/api/status").then((st) => {
+      setConnectionUi(st);
+      if (st.connected) {
+        readStatus(true);
+        startPolling();
+      }
+    }).catch(() => {});
+  </script>
+</body>
+</html>
