@@ -1,7 +1,7 @@
 export const MIN_SLOT_HEIGHT_MM = 60;
 export const PLATFORM_THICKNESS_MM = 5;
 export const RACK_BOTTOM_RESERVED_MM = 400;
-export const DEFAULT_RACK_GAP_MM = 460;
+export const DEFAULT_RACK_GAP_MM = 470;
 export const DEFAULT_SIDE_CLEARANCE_MM = 15;
 
 export const RACK_NAMES = ["A", "B", "C", "D", "E", "F", "G", "H"];
@@ -142,48 +142,48 @@ export function normalizeRacksLayout(racks, rackSpacing = DEFAULT_RACK_GAP_MM) {
 
 export function createDefaultDemoState() {
   const profiles = structuredClone(DEFAULT_RACK_PROFILES);
-  const racks = normalizeRacksLayout([
-    createRackFromProfile({ name: "A", sizeCategory: "small", profiles }),
-    createRackFromProfile({ name: "B", sizeCategory: "medium", profiles }),
-    createRackFromProfile({ name: "C", sizeCategory: "medium", profiles }),
-    createRackFromProfile({ name: "D", sizeCategory: "large", profiles }),
-  ]);
+  const commonRackOverrides = {
+    width: 330,
+    height: 1675,
+    depth: 300,
+    slotHeight: 160,
+    reservedBaseHeight: 1515,
+    maxWeightKg: 40,
+    sideClearanceMm: 15,
+    rowStartNumber: 11,
+    rowStep: 1,
+  };
+  const racks = normalizeRacksLayout(
+    [
+      createRackFromProfile({
+        name: "A",
+        sizeCategory: "small",
+        profiles,
+        rackSpacing: DEFAULT_RACK_GAP_MM,
+        overrides: { ...commonRackOverrides, plcRackId: 1 },
+      }),
+      createRackFromProfile({
+        name: "B",
+        sizeCategory: "small",
+        profiles,
+        rackSpacing: DEFAULT_RACK_GAP_MM,
+        overrides: { ...commonRackOverrides, plcRackId: 3 },
+      }),
+    ],
+    DEFAULT_RACK_GAP_MM
+  );
 
   const products = [
     {
-      id: "prod-box-small",
-      sku: "SKU-S100",
-      name: "Small Box 100x100x100",
+      id: "prod-test-1",
+      sku: "SKU-01",
+      name: "Test Product 100x160x108",
       category: "Small",
       sizeCategory: "auto",
       width: 100,
-      length: 100,
-      height: 100,
-      weight: 250,
-      defaultQty: 1,
-    },
-    {
-      id: "prod-box-med",
-      sku: "SKU-M150",
-      name: "Medium Box 150x120x200",
-      category: "Medium",
-      sizeCategory: "auto",
-      width: 150,
-      length: 120,
-      height: 200,
-      weight: 500,
-      defaultQty: 1,
-    },
-    {
-      id: "prod-box-large",
-      sku: "SKU-L200",
-      name: "Large Box 200x180x320",
-      category: "Large",
-      sizeCategory: "auto",
-      width: 200,
-      length: 180,
-      height: 320,
-      weight: 900,
+      length: 160,
+      height: 108,
+      weight: 300,
       defaultQty: 1,
     },
   ];
@@ -338,6 +338,9 @@ export function getRackSlotPlacementPreview(product, rack, placements, slotNumbe
       ? Math.max(rack.width - (maxXEnd + sideClearance), 0)
       : Math.max(rack.width - sideClearance * 2, 0);
 
+  const customPlcId = Number(rack.plcRackId);
+  const plcRackId = Number.isInteger(customPlcId) && customPlcId > 0 ? customPlcId : getPlcRackIdFromName(rack.name);
+
   return {
     canFit: fitsSizeCategory && fitsWidth && fitsHeight && fitsDepth && hasLaneRoom && fitsWeight,
     reasons: {
@@ -350,7 +353,7 @@ export function getRackSlotPlacementPreview(product, rack, placements, slotNumbe
     },
     rackId: rack.id,
     rackName: rack.name,
-    plcRackId: getPlcRackIdFromName(rack.name),
+    plcRackId,
     rackSizeCategory: rack.sizeCategory,
     plcRackSize: getPlcRackSizeCode(rack.sizeCategory),
     slotNumber,

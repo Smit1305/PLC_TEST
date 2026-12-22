@@ -606,7 +606,7 @@
             <div class="grid-2">
               <div>
                 <label class="lbl" for="rackSpacingInput">Rack Gap Z (mm)</label>
-                <input id="rackSpacingInput" type="number" min="0" max="2000" value="460" />
+                <input id="rackSpacingInput" type="number" min="0" max="2000" value="470" />
               </div>
               <div>
                 <label class="lbl" for="newRackProfile">New Rack Profile</label>
@@ -889,7 +889,7 @@
         const res = await api("/api/demo-state");
         if (res.state && Array.isArray(res.state.racks) && res.state.racks.length > 0) {
           demoState = res.state;
-          demoState.racks = normalizeRacksLayout(demoState.racks, demoState.rackSpacing ?? 460);
+          demoState.racks = normalizeRacksLayout(demoState.racks, demoState.rackSpacing ?? 470);
           demoState.placements = rebalanceAllPlacements(demoState.placements || [], demoState.racks);
         } else {
           demoState = createDefaultDemoState();
@@ -1221,7 +1221,7 @@
     }
 
     function renderRackConfigList() {
-      $("rackSpacingInput").value = String(demoState.rackSpacing ?? 460);
+      $("rackSpacingInput").value = String(demoState.rackSpacing ?? 470);
       const list = $("rackConfigList");
       list.innerHTML = "";
 
@@ -1276,7 +1276,7 @@
             </div>
             <div>
               <label class="lbl">Base (mm)</label>
-              <input class="inp-base" type="number" min="0" max="1500" value="${rack.reservedBaseHeight ?? 400}" />
+              <input class="inp-base" type="number" min="0" max="5000" value="${rack.reservedBaseHeight ?? 400}" />
             </div>
             <div>
               <label class="lbl">Clearance (mm)</label>

@@ -265,7 +265,7 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
         renderTargetMarker(rackGroup, rack, dropTarget, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
           color: 0x10b981,
           badgeBg: "#064e3b",
-          title: `DROP TARGET: RACK ${rack.name} ROW ${dropTarget.rowNumber}`,
+          title: `DROP TARGET: RACK ${rack.name} (ID ${rack.plcRackId}) ROW ${dropTarget.rowNumber}`,
           axisLabel: `Start:${Math.round(dropTarget.xStart)} Mid:${Math.round(dropTarget.xMid)} Y:${Math.round(dropTarget.yMid)}mm`,
         });
       }
@@ -275,7 +275,7 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
         renderTargetMarker(rackGroup, rack, pickupTarget, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
           color: 0x0284c7,
           badgeBg: "#0c4a6e",
-          title: `PICKUP TARGET: RACK ${rack.name} ROW ${pickupTarget.rowNumber}`,
+          title: `PICKUP TARGET: RACK ${rack.name} (ID ${rack.plcRackId}) ROW ${pickupTarget.rowNumber}`,
           axisLabel: `Start:${Math.round(pickupTarget.xStart)} Mid:${Math.round(pickupTarget.xMid)} Y:${Math.round(pickupTarget.yMid)}mm`,
         });
       }
