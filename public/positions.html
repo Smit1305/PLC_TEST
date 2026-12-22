@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pick &amp; Drop Position (X, Y, Z, G1, G2) — PLC Test</title>
+  <link rel="stylesheet" href="/bridge.css" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -324,6 +325,10 @@
           <label for="plcPort">Port</label>
           <input id="plcPort" type="number" value="502" min="1" max="65535" />
         </div>
+        <div class="field">
+          <label for="unitId">Unit ID</label>
+          <input id="unitId" type="number" value="1" min="0" max="255" required />
+        </div>
         <div class="field" style="width:155px;">
           <label for="offsetMode">Address Base</label>
           <select id="offsetMode">
@@ -359,8 +364,8 @@
         <span class="mono">4015: Not connected</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
-        <button id="btnHealthyOn" class="primary small" type="button">Bit 5 Healthy: ON</button>
-        <button id="btnHealthyOff" class="small" type="button">Bit 5: OFF</button>
+        <button data-plc-write id="btnHealthyOn" class="primary small" type="button">Bit 5 Healthy: ON</button>
+        <button data-plc-write id="btnHealthyOff" class="small" type="button">Bit 5: OFF</button>
       </div>
     </div>
 
@@ -381,7 +386,7 @@
         <div class="row-flex">
           <button id="btnSwapManual" type="button">Swap Pick ↔ Drop</button>
           <button id="btnReadAll" type="button">Read All Positions</button>
-          <button id="btnSendAll" class="primary" type="button">Send All (Pick + Drop)</button>
+          <button data-plc-write id="btnSendAll" class="primary" type="button">Send All (Pick + Drop)</button>
         </div>
       </div>
     </section>
@@ -396,7 +401,7 @@
           <span id="autoCountBadge" class="badge">Cycles: 0</span>
         </div>
         <div style="display:flex;gap:8px;">
-          <button id="btnAutoStart" class="primary" type="button">Start Auto Swap</button>
+          <button data-plc-write id="btnAutoStart" class="primary" type="button">Start Auto Swap</button>
           <button id="btnAutoStop" class="danger" type="button" disabled>Stop Auto</button>
         </div>
       </div>
@@ -439,7 +444,7 @@
           <h2>Pick Position (X, Y, Z, G1, G2)</h2>
           <div style="display:flex;gap:6px;">
             <button id="btnReadPick" class="small" type="button">Read Pick</button>
-            <button id="btnSendPick" class="primary small" type="button">Send Pick</button>
+            <button data-plc-write id="btnSendPick" class="primary small" type="button">Send Pick</button>
           </div>
         </div>
         <table>
@@ -462,7 +467,7 @@
           <h2>Drop Position (X, Y, Z, G1, G2)</h2>
           <div style="display:flex;gap:6px;">
             <button id="btnReadDrop" class="small" type="button">Read Drop</button>
-            <button id="btnSendDrop" class="primary small" type="button">Send Drop</button>
+            <button data-plc-write id="btnSendDrop" class="primary small" type="button">Send Drop</button>
           </div>
         </div>
         <table>
@@ -522,6 +527,7 @@
   </div>
 
   <script type="module">
+    import { api, pollEvery, writeControl } from "/plcClient.js";
     const AXES = ["x", "y", "z", "g1", "g2"];
     const AXIS_LABELS = { x: "X", y: "Y", z: "Z", g1: "G1", g2: "G2" };
     const AXIS_NOTES = {
@@ -589,16 +595,14 @@
       }
     }
 
-    async function api(url, method = "GET", body = null) {
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: body !== null ? JSON.stringify(body) : undefined,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      return data;
-    }
+    window.addEventListener("bridgeoffline", () => {
+      clearInterval(pollTimer);
+      updateConnUi({ connected: false });
+      stopAutoCycle();
+    });
+    window.addEventListener("bridgewriteoff", () => {
+      if (autoPhase !== "IDLE") stopAutoCycle("Writes locked in PLC Bridge.", "err");
+    });
 
     async function savePositionsState() {
       try {
@@ -665,6 +669,7 @@
         readCell.textContent = "--";
 
         const btnWrite = document.createElement("button");
+        writeControl(btnWrite);
         btnWrite.type = "button";
         btnWrite.className = "small";
         btnWrite.textContent = "Write";
@@ -752,10 +757,11 @@
         const chip = document.createElement("div");
         chip.className = "preset-chip";
         chip.innerHTML = `
-          <strong>${preset.name}</strong>
+          <strong></strong>
           <span class="mono">P(${preset.pick.x},${preset.pick.y},${preset.pick.z},${preset.pick.g1},${preset.pick.g2}) → D(${preset.drop.x},${preset.drop.y},${preset.drop.z},${preset.drop.g1},${preset.drop.g2})</span>
           <button class="small" type="button" style="height:22px;padding:0 6px;">x</button>
         `;
+        chip.querySelector("strong").textContent = preset.name;
         chip.addEventListener("click", (e) => {
           if (e.target.tagName === "BUTTON") {
             posState.presets.splice(idx, 1);
@@ -803,6 +809,8 @@
     function updateConnUi(status) {
       connected = Boolean(status.connected);
       if (status.host) $("plcHost").value = status.host;
+      if (status.unitId != null) $("unitId").value = status.unitId;
+      for (const id of ["plcHost", "plcPort", "unitId"]) $(id).disabled = connected;
       if (status.port) $("plcPort").value = String(status.port);
       if (status.offsetMode) $("offsetMode").value = status.offsetMode;
       if (status.writeMode) $("writeMode").value = status.writeMode;
@@ -905,7 +913,8 @@
       badge.className = `badge ${active ? "ok" : ""}`;
       $("autoDirBadge").textContent = `Direction: ${autoDirection}`;
       $("autoCountBadge").textContent = `Cycles: ${autoCycles}`;
-      $("btnAutoStart").disabled = active;
+      $("btnAutoStart").toggleAttribute("data-active", active);
+      writeControl($("btnAutoStart"));
       $("btnAutoStop").disabled = !active;
     }
 
@@ -1078,8 +1087,8 @@
     function startPolling() {
       if (pollTimer) clearInterval(pollTimer);
       const intervalMs = autoPhase !== "IDLE" ? 150 : 500;
-      pollTimer = setInterval(() => {
-        if (connected) readGroups(["pick", "drop"], true);
+      pollTimer = pollEvery(() => {
+        if (connected) return readGroups(["pick", "drop"], true);
       }, intervalMs);
     }
 
@@ -1089,7 +1098,6 @@
         const status = await api("/api/connect", "POST", {
           host: $("plcHost").value.trim(),
           port: Number($("plcPort").value),
-          unitId: 1,
           offsetMode: $("offsetMode").value,
           floatScale: 1,
           writeMode: $("writeMode").value,

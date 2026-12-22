@@ -1,0 +1,19 @@
+Pickora PLC Bridge for Windows x64
+
+1. Extract the ZIP on the Windows laptop connected to the PLC.
+2. Run PLC-Bridge.exe and leave its window open.
+3. On the same laptop, open https://plc-test.onrender.com/ in Chrome or Edge.
+4. Enter the eight-digit code and click Pair bridge. Allow local network access
+   for this site if asked. Do not send the code to anyone.
+5. Confirm the PLC IP, TCP port, unit ID and address base. Click Connect.
+   Check for successful register reads. Pairing alone does not test the PLC.
+
+The bridge starts read-only. Authorized operators can type ENABLE and press
+Enter in the bridge window after confirming the target and machine state.
+This allows commands, including automatic cycle commands and acknowledgments.
+Type LOCK to block new writes. Closing the window is not an emergency stop.
+Use the machine's approved safety controls.
+
+Type PAIR and press Enter for a fresh code. This ends the previous session.
+Click Unpair when done, then close the bridge window. No installation, router
+changes, or public access to the Modbus port are required.

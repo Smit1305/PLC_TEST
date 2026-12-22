@@ -5,7 +5,9 @@
   "description": "Standalone Modbus TCP PLC test console for Pickora register map (4001-4015)",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "bridge": "node bridge-cli.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "modbus-serial": "^8.0.25",

@@ -1,0 +1,36 @@
+.bridge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 10px 18px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.app > .bridge { margin: 0; border-radius: 0; border-width: 0 0 1px; }
+.bridge-info { display: grid; flex: 1 1 280px; gap: 2px; }
+.bridge strong { font-size: 14px; color: #0f172a; }
+.bridge[data-state="paired"] strong { color: #0f766e; }
+.bridge[data-state="enabled"] { background: #fffbeb; border-color: #fcd34d; }
+.bridge[data-state="enabled"] strong { color: #92400e; }
+.bridge #bridgeIssue { font-weight: 600; color: #b91c1c; }
+.bridge #bridgeIssue:empty, .bridge #pairControls[hidden], .bridge #forgetBridge[hidden] { display: none; }
+.bridge #pairControls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bridge a { color: #0f766e; font-weight: 650; margin-right: 6px; }
+.bridge #pairCode { width: 120px; font-variant-numeric: tabular-nums; }
+.bridge button, .bridge #pairCode { height: 34px; font-size: 13px; }
+.bridge button { white-space: nowrap; }
+.conn-bar label { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
+#unitId { width: 74px; }
+
+.conn-row .field:first-child { width: 160px; }
+.conn-row .field:first-child input { min-width: 0; }
+.wrap .conn-row button { padding-inline: 8px; }
+button[data-plc-write]:disabled { opacity: 0.48; cursor: not-allowed; }

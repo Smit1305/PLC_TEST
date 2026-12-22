@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PLC Connection &amp; Status Test</title>
+  <link rel="stylesheet" href="/bridge.css" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -300,6 +301,10 @@
           <label for="plcPort">Port</label>
           <input id="plcPort" type="number" value="502" min="1" max="65535" />
         </div>
+        <div class="field">
+          <label for="unitId">Unit ID</label>
+          <input id="unitId" type="number" value="1" min="0" max="255" required />
+        </div>
         <div class="field" style="width:165px;">
           <label for="offsetMode">Address Base</label>
           <select id="offsetMode">
@@ -318,7 +323,7 @@
         <button id="btnConnect" class="primary" type="button">Connect</button>
         <button id="btnDisconnect" class="danger" type="button" disabled>Disconnect</button>
         <button id="btnRead" type="button">Read Status</button>
-        <button id="btnWriteAll" class="primary" type="button">Write Data to PLC</button>
+        <button data-plc-write id="btnWriteAll" class="primary" type="button">Write Data to PLC</button>
       </div>
 
       <div id="errorBox" class="error-msg"></div>
@@ -358,8 +363,8 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <input id="raw4015Input" type="number" min="0" max="65535" value="0" style="width:100px;height:30px;" />
-          <button id="btnWrite4015Raw" class="primary small" type="button">Write 4015</button>
-          <button id="btnClearAllBits" class="small" type="button">Reset All Bits (0)</button>
+          <button data-plc-write id="btnWrite4015Raw" class="primary small" type="button">Write 4015</button>
+          <button data-plc-write id="btnClearAllBits" class="small" type="button">Reset All Bits (0)</button>
         </div>
       </div>
 
@@ -368,6 +373,7 @@
   </div>
 
   <script type="module">
+    import { api, pollEvery, writeControl } from "/plcClient.js";
     import { COMMAND_BITS, REGISTER_DEFINITIONS, decodeCommandBits, toProtocolAddress } from "/registerMap.js";
 
     const values = {
@@ -416,20 +422,16 @@
       }
     }
 
-    async function api(url, method = "GET", body = null) {
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: body !== null ? JSON.stringify(body) : undefined,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      return data;
-    }
+    window.addEventListener("bridgeoffline", () => {
+      clearInterval(pollTimer);
+      setConnectionUi({ connected: false });
+    });
 
     function setConnectionUi(status) {
       connected = Boolean(status.connected);
       if (status.host) $("plcHost").value = status.host;
+      if (status.unitId != null) $("unitId").value = status.unitId;
+      for (const id of ["plcHost", "plcPort", "unitId"]) $(id).disabled = connected;
       if (status.port) $("plcPort").value = String(status.port);
       if (status.offsetMode) $("offsetMode").value = status.offsetMode;
       if (status.writeMode) $("writeMode").value = status.writeMode;
@@ -491,6 +493,7 @@
         }
 
         const btnWrite = document.createElement("button");
+        writeControl(btnWrite);
         btnWrite.type = "button";
         btnWrite.className = "small";
         btnWrite.textContent = "Write";
@@ -617,12 +620,14 @@
         actions.className = "bit-actions";
 
         const btnOn = document.createElement("button");
+        writeControl(btnOn);
         btnOn.type = "button";
         btnOn.className = on ? "primary" : "";
         btnOn.textContent = "ON (1)";
         btnOn.addEventListener("click", () => writeBit(b.bit, true));
 
         const btnOff = document.createElement("button");
+        writeControl(btnOff);
         btnOff.type = "button";
         btnOff.textContent = "OFF (0)";
         btnOff.addEventListener("click", () => writeBit(b.bit, false));
@@ -652,8 +657,8 @@
 
     function startPolling() {
       if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(() => {
-        if (connected) readStatus(true);
+      pollTimer = pollEvery(() => {
+        if (connected) return readStatus(true);
       }, 500);
     }
 
@@ -681,7 +686,6 @@
         const status = await api("/api/connect", "POST", {
           host: $("plcHost").value.trim(),
           port: Number($("plcPort").value),
-          unitId: 1,
           offsetMode: $("offsetMode").value,
           floatScale: 1,
           writeMode: $("writeMode").value,

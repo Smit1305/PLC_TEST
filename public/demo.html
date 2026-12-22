@@ -12,6 +12,7 @@
       }
     }
   </script>
+  <link rel="stylesheet" href="/bridge.css" />
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -477,6 +478,7 @@
         </div>
         <input id="plcHost" type="text" value="192.168.250.2" style="width:130px;" title="PLC IP" />
         <input id="plcPort" type="number" value="502" style="width:70px;" title="TCP Port" />
+        <label>Unit ID <input id="unitId" type="number" value="1" min="0" max="255" required /></label>
         <select id="offsetMode" style="width:140px;" title="Address Base">
           <option value="literal" selected>4001 -&gt; 4001</option>
           <option value="one-based">4001 -&gt; 0</option>
@@ -493,8 +495,8 @@
         <span class="mono">4015: --</span>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button id="btnHealthyOn" class="primary small" type="button">Bit 5 Healthy: ON</button>
-        <button id="btnHealthyOff" class="small" type="button">Bit 5: OFF</button>
+        <button data-plc-write id="btnHealthyOn" class="primary small" type="button">Bit 5 Healthy: ON</button>
+        <button data-plc-write id="btnHealthyOff" class="small" type="button">Bit 5: OFF</button>
       </div>
     </div>
 
@@ -777,10 +779,10 @@
             </div>
 
             <div class="grid-2">
-              <button id="btnCmdPick" class="pick-btn" type="button" style="height:40px;font-size:13px;">
+              <button data-plc-write id="btnCmdPick" class="pick-btn" type="button" style="height:40px;font-size:13px;">
                 ▲ PICK (Rack → Out)
               </button>
-              <button id="btnCmdDrop" class="primary" type="button" style="height:40px;font-size:13px;">
+              <button data-plc-write id="btnCmdDrop" class="primary" type="button" style="height:40px;font-size:13px;">
                 ▼ DROP (In → Rack)
               </button>
             </div>
@@ -795,7 +797,7 @@
             </div>
 
             <div id="transferBtnWrap" style="display:none;gap:6px;" class="grid-2">
-              <button id="btnSendPlc" class="primary" type="button" style="height:36px;">
+              <button data-plc-write id="btnSendPlc" class="primary" type="button" style="height:36px;">
                 Send Transfer (4001–4011)
               </button>
               <button id="btnApply3dOnly" type="button" style="height:36px;">
@@ -811,6 +813,7 @@
   </div>
 
   <script type="module">
+    import { api, pollEvery } from "/plcClient.js";
     import {
       DEFAULT_RACK_PROFILES,
       RACK_NAMES,
@@ -857,16 +860,10 @@
       },
     });
 
-    async function api(url, method = "GET", body = null) {
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: body !== null ? JSON.stringify(body) : undefined,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      return data;
-    }
+    window.addEventListener("bridgeoffline", () => {
+      clearInterval(pollTimer);
+      updateConnUi({ connected: false });
+    });
 
     function showBanner(msg, type = "ok") {
       const el = $("actionBanner");
@@ -1349,7 +1346,7 @@
         card.className = `item-card ${prod.id === selectedProductId ? "selected" : ""}`;
         card.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>${prod.sku} — ${prod.name}</strong>
+            <strong class="product-name"></strong>
             <button class="small danger btn-del" type="button" ${demoState.products.length <= 1 ? "disabled" : ""}>Remove</button>
           </div>
           <div class="grid-3">
@@ -1389,6 +1386,7 @@
           renderAll();
         };
 
+        card.querySelector(".product-name").textContent = prod.sku + " - " + prod.name;
         card.querySelector(".btn-del").addEventListener("click", () => {
           if (demoState.products.length <= 1) return;
           demoState.products = demoState.products.filter((p) => p.id !== prod.id);
@@ -1493,9 +1491,10 @@
         chip.className = `inv-chip ${activePlacementId === p.id ? "active" : ""}`;
         chip.innerHTML = `
           <strong>${p.id}</strong>
-          <span>${p.sku}</span>
+          <span></span>
           <button class="small" type="button" title="Remove item" style="height:20px;padding:0 5px;">x</button>
         `;
+        chip.querySelector("span").textContent = p.sku;
         chip.addEventListener("click", (e) => {
           if (e.target.tagName === "BUTTON") {
             demoState.placements = rebalanceAllPlacements(
@@ -1626,6 +1625,8 @@
     function updateConnUi(status) {
       connected = Boolean(status.connected);
       if (status.host) $("plcHost").value = status.host;
+      if (status.unitId != null) $("unitId").value = status.unitId;
+      for (const id of ["plcHost", "plcPort", "unitId"]) $(id).disabled = connected;
       if (status.port) $("plcPort").value = String(status.port);
       if (status.offsetMode) $("offsetMode").value = status.offsetMode;
       $("connDot").className = `dot ${connected ? "ok" : ""}`;
@@ -1643,7 +1644,8 @@
         renderPlcBitsStrip(data.commandFeedback);
         const task = computeCurrentTask();
         renderDistanceAndPlcPanel(task);
-      } catch {
+      } catch (err) {
+        showBanner(err.message, "err");
         const st = await api("/api/status").catch(() => null);
         if (st) updateConnUi(st);
       }
@@ -1651,7 +1653,7 @@
 
     function startPolling() {
       if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(pollPlc, 500);
+      pollTimer = pollEvery(pollPlc, 500);
     }
 
     // Event bindings
@@ -1805,16 +1807,15 @@
         const status = await api("/api/connect", "POST", {
           host: $("plcHost").value.trim(),
           port: Number($("plcPort").value),
-          unitId: 1,
           offsetMode: $("offsetMode").value,
           floatScale: 1,
           writeMode: "fc16",
           timeoutMs: 2000,
         });
         updateConnUi(status);
+        showBanner(`Connected to PLC ${status.host}:${status.port}`, "ok");
         await pollPlc();
         startPolling();
-        showBanner(`Connected to PLC ${status.host}:${status.port}`, "ok");
       } catch (err) {
         showBanner(err.message, "err");
       }
