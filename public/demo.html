@@ -611,8 +611,8 @@
               <div>
                 <label class="lbl" for="newRackProfile">New Rack Profile</label>
                 <select id="newRackProfile">
-                  <option value="small">Small (160mm slot)</option>
-                  <option value="medium" selected>Medium (265mm slot)</option>
+                  <option value="small" selected>Small (160mm slot)</option>
+                  <option value="medium">Medium (265mm slot)</option>
                   <option value="large">Large (400mm slot)</option>
                 </select>
               </div>
@@ -644,11 +644,11 @@
               </div>
               <div>
                 <label class="lbl" for="newProdL">Length (4008)</label>
-                <input id="newProdL" type="number" min="1" max="1600" value="100" />
+                <input id="newProdL" type="number" min="1" max="1600" value="160" />
               </div>
               <div>
                 <label class="lbl" for="newProdH">Height (mm)</label>
-                <input id="newProdH" type="number" min="1" max="1000" value="100" />
+                <input id="newProdH" type="number" min="1" max="1000" value="108" />
               </div>
             </div>
             <div class="grid-2">
@@ -816,6 +816,7 @@
     import { api, pollEvery } from "/plcClient.js";
     import {
       DEFAULT_RACK_PROFILES,
+      DEMO_STATE_VERSION,
       RACK_NAMES,
       buildPlacementFromPreview,
       calculateRackSlots,
@@ -878,6 +879,7 @@
 
     async function saveDemoState() {
       try {
+        demoState.version = DEMO_STATE_VERSION;
         await api("/api/demo-state", "PUT", { state: demoState });
       } catch {
         // Keep responsive even if file save fails
@@ -887,7 +889,12 @@
     async function loadDemoState() {
       try {
         const res = await api("/api/demo-state");
-        if (res.state && Array.isArray(res.state.racks) && res.state.racks.length > 0) {
+        if (
+          res.state &&
+          Number(res.state.version) === DEMO_STATE_VERSION &&
+          Array.isArray(res.state.racks) &&
+          res.state.racks.length > 0
+        ) {
           demoState = res.state;
           demoState.racks = normalizeRacksLayout(demoState.racks, demoState.rackSpacing ?? 470);
           demoState.placements = rebalanceAllPlacements(demoState.placements || [], demoState.racks);

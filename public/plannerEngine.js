@@ -1,3 +1,4 @@
+export const DEMO_STATE_VERSION = 2;
 export const MIN_SLOT_HEIGHT_MM = 60;
 export const PLATFORM_THICKNESS_MM = 5;
 export const RACK_BOTTOM_RESERVED_MM = 400;
@@ -189,6 +190,7 @@ export function createDefaultDemoState() {
   ];
 
   return {
+    version: DEMO_STATE_VERSION,
     rackSpacing: DEFAULT_RACK_GAP_MM,
     rackProfiles: profiles,
     racks,
