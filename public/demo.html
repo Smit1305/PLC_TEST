@@ -714,6 +714,28 @@
               <span id="addProdRuleTier">SMALL → SMALL Racks</span>
             </div>
 
+            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;display:flex;flex-direction:column;gap:5px;">
+              <label class="lbl" style="margin:0;">Target Location Override (Leave Auto for suggested)</label>
+              <div class="grid-3">
+                <div>
+                  <label class="lbl" for="newProdTargetRack">Rack</label>
+                  <select id="newProdTargetRack">
+                    <option value="">Auto (Best)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="lbl" for="newProdTargetSlot">Slot</label>
+                  <select id="newProdTargetSlot" disabled>
+                    <option value="">Auto</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="lbl" for="newProdPlaceX">Place X (mm)</label>
+                  <input id="newProdPlaceX" type="number" min="0" max="5000" placeholder="Auto" />
+                </div>
+              </div>
+            </div>
+
             <div id="addProdSuggestions" style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto;"></div>
 
             <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;cursor:pointer;">
@@ -1496,7 +1518,110 @@
       const weight = Math.max(1, Math.round(Number($("newProdWeight").value) || 300));
       const qty = Math.max(1, Math.min(50, Math.round(Number($("newProdQty").value) || 1)));
       const sizeCategory = $("newProdSizeCat").value || "auto";
-      return { sku, name, width, length, height, weight, qty, sizeCategory };
+      const targetRackId = $("newProdTargetRack")?.value || "";
+      const targetSlotRaw = $("newProdTargetSlot")?.value || "";
+      const targetSlot = targetSlotRaw ? Math.max(1, Math.round(Number(targetSlotRaw))) : null;
+      const placeXRaw = $("newProdPlaceX")?.value.trim() ?? "";
+      const customX = placeXRaw !== "" && Number.isFinite(Number(placeXRaw)) ? Math.max(0, Math.round(Number(placeXRaw))) : null;
+      return { sku, name, width, length, height, weight, qty, sizeCategory, targetRackId, targetSlot, customX };
+    }
+
+    function computeNewProductBatch(productOrDraft) {
+      const draft = productOrDraft;
+      const hasRackOverride = Boolean(draft.targetRackId);
+      const hasXOverride = draft.customX !== null;
+
+      // Default untouched current logic when no Rack or Place X override is set
+      if (!hasRackOverride && !hasXOverride) {
+        return findProductBatchSlotSuggestions(
+          draft,
+          demoState.racks,
+          demoState.placements,
+          demoState.rackProfiles,
+          draft.qty
+        );
+      }
+
+      const targetRack = hasRackOverride
+        ? demoState.racks.find((r) => r.id === draft.targetRackId) || null
+        : demoState.racks[0] || null;
+      if (!targetRack) return [];
+
+      const results = [];
+      let simPlacements = [...demoState.placements];
+      const maxSlots = calculateRackSlots(targetRack).possibleSlots;
+
+      for (let i = 0; i < draft.qty; i += 1) {
+        let chosen = null;
+        if (draft.targetSlot) {
+          const slotNum = Math.min(draft.targetSlot, maxSlots);
+          chosen = getRackSlotPlacementPreview(
+            draft,
+            targetRack,
+            simPlacements,
+            slotNum,
+            demoState.rackProfiles
+          );
+        } else {
+          // Pick best fitting slot inside the chosen rack
+          for (let s = 1; s <= maxSlots; s += 1) {
+            const p = getRackSlotPlacementPreview(draft, targetRack, simPlacements, s, demoState.rackProfiles);
+            if (p.canFit || (hasXOverride && p.reasons.fitsHeight && p.reasons.fitsDepth && p.reasons.fitsWeight)) {
+              chosen = p;
+              break;
+            }
+          }
+        }
+        if (!chosen) break;
+
+        if (hasXOverride) {
+          const xStart = draft.customX;
+          const xEnd = xStart + draft.width;
+          if (xEnd > targetRack.width || !chosen.reasons.fitsHeight || !chosen.reasons.fitsDepth || !chosen.reasons.fitsWeight) {
+            break;
+          }
+          // Check collision against existing lanes in this slot (allow same-SKU lane refill at exact xStart)
+          const slotItems = simPlacements.filter((pl) => pl.rackId === targetRack.id && pl.slotNumber === chosen.slotNumber);
+          const sameXGroup = slotItems.filter((pl) => Math.round(pl.xStart) === Math.round(xStart));
+          const sameSkuAtX = sameXGroup.length > 0 && sameXGroup.every((pl) => pl.skuKey === chosen.skuKey);
+          const overlapsOther = slotItems.some(
+            (pl) => Math.round(pl.xStart) !== Math.round(xStart) && xStart < pl.xEnd && xEnd > pl.xStart
+          );
+          if (overlapsOther) break;
+          if (sameXGroup.length > 0 && !sameSkuAtX) break;
+          if (sameXGroup.length >= chosen.depthCapacity) break;
+
+          const depthIndex = sameXGroup.length;
+          const zStart = targetRack.depth - (depthIndex + 1) * draft.length;
+          const zEnd = zStart + draft.length;
+          const xMid = xStart + draft.width / 2;
+          const zMid = zStart + draft.length / 2;
+          const rackCode = String(targetRack.name || "R").trim().charAt(0).toUpperCase();
+          chosen = {
+            ...chosen,
+            canFit: true,
+            manualX: true,
+            depthIndex,
+            existingQtyInLane: sameXGroup.length,
+            isExistingSkuLane: sameXGroup.length > 0,
+            xStart,
+            xEnd,
+            xMid,
+            zStart,
+            zEnd,
+            zMid,
+            placeId: sameXGroup[0]?.placeId || `${rackCode}${chosen.slotNumber}-P${Math.round(xStart)}`,
+            placementId: `${rackCode}${chosen.slotNumber}-${Math.round(xMid)}-${Math.round(chosen.yMid)}-${Math.round(zMid)}`,
+          };
+        } else if (!chosen.canFit) {
+          break;
+        }
+
+        results.push({ ...chosen, productNumber: i + 1 });
+        const created = buildPlacementFromPreview(draft, chosen, new Date(Date.now() + i).toISOString());
+        simPlacements = rebalanceAllPlacements([...simPlacements, created], demoState.racks);
+      }
+      return results;
     }
 
     function renderNewProductPreview() {
@@ -1513,17 +1638,43 @@
         masterSel.value = prevMaster;
       }
 
+      // Sync manual Rack & Slot dropdowns for Add Product
+      const rackSel = $("newProdTargetRack");
+      const slotSel = $("newProdTargetSlot");
+      const prevRack = rackSel.value;
+      const prevSlot = slotSel.value;
+      rackSel.innerHTML = `<option value="">Auto (Best)</option>`;
+      for (const r of demoState.racks) {
+        const o = document.createElement("option");
+        o.value = r.id;
+        o.textContent = `Rack ${r.name} (ID ${r.plcRackId})`;
+        rackSel.appendChild(o);
+      }
+      rackSel.value = prevRack && demoState.racks.some((r) => r.id === prevRack) ? prevRack : "";
+
+      const chosenRack = demoState.racks.find((r) => r.id === rackSel.value) || null;
+      slotSel.innerHTML = `<option value="">Auto</option>`;
+      if (chosenRack) {
+        const cnt = calculateRackSlots(chosenRack).possibleSlots;
+        for (let s = 1; s <= cnt; s += 1) {
+          const rowNum = getSlotRowNumber(chosenRack, s);
+          const o = document.createElement("option");
+          o.value = String(s);
+          o.textContent = `Slot ${s} (R${rowNum})`;
+          slotSel.appendChild(o);
+        }
+        slotSel.disabled = false;
+        slotSel.value = prevSlot && Number(prevSlot) <= cnt ? prevSlot : "";
+      } else {
+        slotSel.disabled = true;
+        slotSel.value = "";
+      }
+
       const draft = readNewProductDraft();
       const activeTier = getRequiredRackCategory(draft, demoState.rackProfiles);
       $("addProdRuleTier").textContent = `${activeTier.toUpperCase()} → ${activeTier.toUpperCase()} Racks`;
 
-      const batch = findProductBatchSlotSuggestions(
-        draft,
-        demoState.racks,
-        demoState.placements,
-        demoState.rackProfiles,
-        draft.qty
-      );
+      const batch = computeNewProductBatch(draft);
       const fitBadge = $("addProdFitBadge");
       fitBadge.textContent = `${batch.length}/${draft.qty} Fits`;
       fitBadge.style.color = batch.length === draft.qty ? "#047857" : batch.length > 0 ? "#b45309" : "#b91c1c";
@@ -2179,7 +2330,7 @@
       renderNewProductPreview();
     });
 
-    for (const id of ["newProdSku", "newProdName", "newProdW", "newProdL", "newProdH", "newProdWeight", "newProdQty", "newProdSizeCat", "chkAutoPlaceNewProd"]) {
+    for (const id of ["newProdSku", "newProdName", "newProdW", "newProdL", "newProdH", "newProdWeight", "newProdQty", "newProdSizeCat", "newProdTargetRack", "newProdTargetSlot", "newProdPlaceX", "chkAutoPlaceNewProd"]) {
       $(id).addEventListener("input", renderNewProductPreview);
       $(id).addEventListener("change", renderNewProductPreview);
     }
@@ -2216,13 +2367,13 @@
       let placedCount = 0;
       let lastCreatedId = "";
       if ($("chkAutoPlaceNewProd").checked) {
-        const batch = findProductBatchSlotSuggestions(
-          prod,
-          demoState.racks,
-          demoState.placements,
-          demoState.rackProfiles,
-          draft.qty
-        );
+        const batch = computeNewProductBatch({
+          ...prod,
+          qty: draft.qty,
+          targetRackId: draft.targetRackId,
+          targetSlot: draft.targetSlot,
+          customX: draft.customX,
+        });
         let nextPlacements = [...demoState.placements];
         batch.forEach((sug, idx) => {
           const created = buildPlacementFromPreview(prod, sug, new Date(Date.now() + idx).toISOString());

@@ -447,6 +447,7 @@ export function buildPlacementFromPreview(product, preview, createdAt = new Date
     xMid: preview.xMid,
     yMid: preview.yMid,
     zMid: preview.zMid,
+    ...(preview.manualX ? { manualX: true } : {}),
     createdAt,
   };
 }
@@ -474,14 +475,24 @@ export function rebalanceAllPlacements(placements, racks) {
     if (!rack) continue;
     const sideClearance = Number.isFinite(rack.sideClearanceMm) ? rack.sideClearanceMm : DEFAULT_SIDE_CLEARANCE_MM;
     const reservedBase = getReservedBaseHeight(rack.height, rack.reservedBaseHeight);
+    let prevEnd = 0;
     let cursor = sideClearance;
 
     for (const group of groups) {
       const sorted = group.sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
       const first = sorted[0];
       const maxStart = Math.max(rack.width - sideClearance - first.productWidth, sideClearance);
-      const assignedX = first.xStart >= cursor && first.xStart <= maxStart ? first.xStart : cursor;
-      cursor = assignedX + first.productWidth + sideClearance;
+      const manualFit =
+        Boolean(first.manualX) &&
+        first.xStart >= prevEnd &&
+        first.xStart <= Math.max(rack.width - first.productWidth, 0);
+      const assignedX = manualFit
+        ? first.xStart
+        : first.xStart >= cursor && first.xStart <= maxStart
+          ? first.xStart
+          : cursor;
+      prevEnd = assignedX + first.productWidth;
+      cursor = prevEnd + sideClearance;
       const depthCap = Math.max(getDepthCapacity({ length: first.productLength }, rack.depth), 1);
       const items = sorted.slice(0, depthCap);
       const slotBaseY = reservedBase + (first.slotNumber - 1) * rack.slotHeight + PLATFORM_THICKNESS_MM;
