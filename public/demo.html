@@ -1088,6 +1088,7 @@
 
       let dropPreview = null;
       let dropBatchCount = 0;
+      const dropBatchPreviews = [];
       if (product && dropRack) {
         dropPreview = getRackSlotPlacementPreview(
           product,
@@ -1107,6 +1108,7 @@
           );
           if (!simPreview.canFit) break;
           dropBatchCount += 1;
+          dropBatchPreviews.push(simPreview);
           simPlacements = rebalanceAllPlacements(
             [...simPlacements, buildPlacementFromPreview(product, simPreview, new Date(Date.now() + i).toISOString())],
             demoState.racks
@@ -1164,17 +1166,23 @@
         existingQuantity: existingQtyVal,
       };
 
-      const pickupTarget3d = placementOnPickupRack
-        ? { ...placementOnPickupRack, rowNumber: finalPickupRow }
-        : pickupPreview
-          ? { ...pickupPreview, rowNumber: finalPickupRow }
-          : null;
-      const dropTarget3d = dropPreview ? { ...dropPreview, rowNumber: finalDropRow } : null;
+      const pickupTargets3d =
+        pickupBatchPlacements.length > 0
+          ? pickupBatchPlacements.map((pp) => ({ ...pp, rowNumber: finalPickupRow }))
+          : pickupPreview
+            ? [{ ...pickupPreview, rowNumber: finalPickupRow }]
+            : [];
+      const dropTargets3d = dropBatchPreviews.map((dp) => ({ ...dp, rowNumber: finalDropRow }));
+      const pickupTarget3d = pickupTargets3d[0] || null;
+      const dropTarget3d = dropTargets3d[0] || (dropPreview ? { ...dropPreview, rowNumber: finalDropRow } : null);
 
       const pickupSummary = placementOnPickupRack
         ? {
-            loc: `Rack ${placementOnPickupRack.rackName} (ID ${finalPickupRackId}) • Slot ${placementOnPickupRack.slotNumber} / Row ${finalPickupRow}`,
-            coords: `Start X:${Math.round(placementOnPickupRack.xStart)} | Mid X:${Math.round(placementOnPickupRack.xMid)} Y:${Math.round(placementOnPickupRack.yMid)} Z:${Math.round(placementOnPickupRack.zMid)} mm`,
+            loc: `Rack ${placementOnPickupRack.rackName} (ID ${finalPickupRackId}) • Slot ${placementOnPickupRack.slotNumber} / Row ${finalPickupRow}${pickupTargets3d.length > 1 ? ` (${pickupTargets3d.length}x)` : ""}`,
+            coords:
+              pickupTargets3d.length > 1
+                ? pickupTargets3d.map((t, idx) => `#${idx + 1} X:${Math.round(t.xStart)} Z:${Math.round(t.zMid)}`).join(" | ") + " mm"
+                : `Start X:${Math.round(placementOnPickupRack.xStart)} | Mid X:${Math.round(placementOnPickupRack.xMid)} Y:${Math.round(placementOnPickupRack.yMid)} Z:${Math.round(placementOnPickupRack.zMid)} mm`,
           }
         : pickupPreview
           ? {
@@ -1188,8 +1196,11 @@
 
       const dropSummary = dropPreview
         ? {
-            loc: `Rack ${dropPreview.rackName} (ID ${finalDropRackId}) • Slot ${dropPreview.slotNumber} / Row ${finalDropRow}`,
-            coords: `Start X:${Math.round(dropPreview.xStart)} | Mid X:${Math.round(dropPreview.xMid)} Y:${Math.round(dropPreview.yMid)} Z:${Math.round(dropPreview.zMid)} mm`,
+            loc: `Rack ${dropPreview.rackName} (ID ${finalDropRackId}) • Slot ${dropPreview.slotNumber} / Row ${finalDropRow}${dropTargets3d.length > 1 ? ` (${dropTargets3d.length}x)` : ""}`,
+            coords:
+              dropTargets3d.length > 1
+                ? dropTargets3d.map((t, idx) => `#${idx + 1} X:${Math.round(t.xStart)} Z:${Math.round(t.zMid)}`).join(" | ") + " mm"
+                : `Start X:${Math.round(dropPreview.xStart)} | Mid X:${Math.round(dropPreview.xMid)} Y:${Math.round(dropPreview.yMid)} Z:${Math.round(dropPreview.zMid)} mm`,
           }
         : {
             loc: `Custom Rack ID ${finalDropRackId} • Row ${finalDropRow}`,
@@ -1212,6 +1223,8 @@
         plcValues,
         pickupTarget3d,
         dropTarget3d,
+        pickupTargets3d,
+        dropTargets3d,
         pickupSummary,
         dropSummary,
       };
@@ -1896,6 +1909,8 @@
         activePlacementId,
         dropTarget: task.dropTarget3d,
         pickupTarget: task.pickupTarget3d,
+        dropTargets: task.dropTargets3d,
+        pickupTargets: task.pickupTargets3d,
         productDims: task.product,
       });
     }

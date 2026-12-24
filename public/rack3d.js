@@ -144,8 +144,12 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
     activePlacementId = null,
     dropTarget = null,
     pickupTarget = null,
+    dropTargets = null,
+    pickupTargets = null,
     productDims = null,
   }) {
+    const dropList = Array.isArray(dropTargets) ? dropTargets : dropTarget ? [dropTarget] : [];
+    const pickupList = Array.isArray(pickupTargets) ? pickupTargets : pickupTarget ? [pickupTarget] : [];
     currentRacks = racks;
     clearGroup(rootGroup);
     pickTargets.length = 0;
@@ -260,25 +264,33 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
         }
       }
 
-      // Drop target ghost box + robot target marker
-      if (dropTarget && dropTarget.rackId === rack.id && productDims) {
-        renderTargetMarker(rackGroup, rack, dropTarget, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
+      // Drop target ghost boxes + robot target markers (1..Qty)
+      const rackDrops = productDims ? dropList.filter((t) => t && t.rackId === rack.id) : [];
+      rackDrops.forEach((dt, idx) => {
+        const countTag = rackDrops.length > 1 ? ` (${rackDrops.length}x)` : "";
+        renderTargetMarker(rackGroup, rack, dt, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
           color: 0x10b981,
           badgeBg: "#064e3b",
-          title: `DROP TARGET: RACK ${rack.name} (ID ${rack.plcRackId}) ROW ${dropTarget.rowNumber}`,
-          axisLabel: `Start:${Math.round(dropTarget.xStart)} Mid:${Math.round(dropTarget.xMid)} Y:${Math.round(dropTarget.yMid)}mm`,
+          compact: idx > 0,
+          compactLabel: `#${idx + 1} X:${Math.round(dt.xStart)} Z:${Math.round(dt.zMid ?? 0)}`,
+          title: `DROP TARGET${countTag}: RACK ${rack.name} (ID ${rack.plcRackId}) ROW ${dt.rowNumber}`,
+          axisLabel: `Start:${Math.round(dt.xStart)} Mid:${Math.round(dt.xMid)} Y:${Math.round(dt.yMid)}mm`,
         });
-      }
+      });
 
-      // Pickup target marker (if picking from rack)
-      if (pickupTarget && pickupTarget.rackId === rack.id && productDims) {
-        renderTargetMarker(rackGroup, rack, pickupTarget, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
+      // Pickup target ghost boxes (1..Qty)
+      const rackPickups = productDims ? pickupList.filter((t) => t && t.rackId === rack.id) : [];
+      rackPickups.forEach((pt, idx) => {
+        const countTag = rackPickups.length > 1 ? ` (${rackPickups.length}x)` : "";
+        renderTargetMarker(rackGroup, rack, pt, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
           color: 0x0284c7,
           badgeBg: "#0c4a6e",
-          title: `PICKUP TARGET: RACK ${rack.name} (ID ${rack.plcRackId}) ROW ${pickupTarget.rowNumber}`,
-          axisLabel: `Start:${Math.round(pickupTarget.xStart)} Mid:${Math.round(pickupTarget.xMid)} Y:${Math.round(pickupTarget.yMid)}mm`,
+          compact: idx > 0,
+          compactLabel: `#${idx + 1} X:${Math.round(pt.xStart)} Z:${Math.round(pt.zMid ?? 0)}`,
+          title: `PICKUP TARGET${countTag}: RACK ${rack.name} (ID ${rack.plcRackId}) ROW ${pt.rowNumber}`,
+          axisLabel: `Start:${Math.round(pt.xStart)} Mid:${Math.round(pt.xMid)} Y:${Math.round(pt.yMid)}mm`,
         });
-      }
+      });
 
       rootGroup.add(rackGroup);
     });
@@ -332,11 +344,13 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
     rackGroup.add(sphere);
 
     registerLabel(
-      new THREE.Vector3(rx + tx, ty + ph / 2 + 0.04, rz + tz),
-      `<div style="background:${style.badgeBg};color:#fff;padding:3px 7px;border-radius:5px;border:1px solid #34d399;font-size:10px;line-height:1.25;">
-        <div style="font-weight:700;">${style.title}</div>
-        <div style="opacity:0.9;font-family:monospace;">${style.axisLabel}</div>
-      </div>`,
+      new THREE.Vector3(rx + tx, ty + ph / 2 + (style.compact ? 0.015 : 0.04), rz + tz),
+      style.compact
+        ? `<div style="background:${style.badgeBg};color:#fff;padding:1px 5px;border-radius:4px;border:1px solid #94a3b8;font-size:9.5px;font-family:monospace;">${style.compactLabel}</div>`
+        : `<div style="background:${style.badgeBg};color:#fff;padding:3px 7px;border-radius:5px;border:1px solid #34d399;font-size:10px;line-height:1.25;">
+            <div style="font-weight:700;">${style.title}</div>
+            <div style="opacity:0.9;font-family:monospace;">${style.axisLabel}</div>
+          </div>`,
       "target-label"
     );
   }
