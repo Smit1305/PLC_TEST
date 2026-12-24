@@ -1040,16 +1040,23 @@
         if (pickupSlotNumber > maxPickupSlots) pickupSlotNumber = 1;
       }
 
-      // Match placed box for the selected product at the chosen Pickup Rack (or selected instance)
+      // Match placed boxes for the selected product at the chosen Pickup Rack (FIFO order, up to qty)
       const selectedPlacement = matchingPlacements.find((p) => p.id === selectedPickupPlacementId) || null;
-      const placementOnPickupRack =
-        (selectedPlacement &&
-          (!pickupRack || selectedPlacement.rackId === pickupRack.id) &&
-          selectedPlacement) ||
-        matchingPlacements.find((p) =>
-          pickupRack ? p.rackId === pickupRack.id && p.slotNumber === pickupSlotNumber : false
-        ) ||
-        null;
+      const placementsOnPickupRack = matchingPlacements
+        .filter((p) => (pickupRack ? p.rackId === pickupRack.id : false))
+        .sort((a, b) => {
+          if (selectedPlacement) {
+            if (a.id === selectedPlacement.id) return -1;
+            if (b.id === selectedPlacement.id) return 1;
+          }
+          const slotDiff = (a.slotNumber === pickupSlotNumber ? 0 : 1) - (b.slotNumber === pickupSlotNumber ? 0 : 1);
+          if (slotDiff !== 0) return slotDiff;
+          const depthDiff = (a.depthIndex ?? 0) - (b.depthIndex ?? 0);
+          if (depthDiff !== 0) return depthDiff;
+          return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+        });
+      const pickupBatchPlacements = placementsOnPickupRack.slice(0, qty);
+      const placementOnPickupRack = pickupBatchPlacements[0] || null;
 
       let pickupPreview = null;
       if (!placementOnPickupRack && product && pickupRack) {
@@ -1069,9 +1076,10 @@
         if (dropSlotNumber > maxDropSlots) dropSlotNumber = 1;
       }
 
-      // For Drop preview, exclude the box we are picking up so moving within/across racks computes cleanly
-      const placementsAfterPickup = placementOnPickupRack
-        ? demoState.placements.filter((p) => p.id !== placementOnPickupRack.id)
+      // For Drop preview, exclude up to qty boxes we are picking up so moving across/within racks computes cleanly
+      const pickupIds = new Set(pickupBatchPlacements.map((p) => p.id));
+      const placementsAfterPickup = pickupIds.size > 0
+        ? demoState.placements.filter((p) => !pickupIds.has(p.id))
         : demoState.placements;
 
       const suggestions = product
@@ -1079,6 +1087,7 @@
         : [];
 
       let dropPreview = null;
+      let dropBatchCount = 0;
       if (product && dropRack) {
         dropPreview = getRackSlotPlacementPreview(
           product,
@@ -1087,6 +1096,22 @@
           dropSlotNumber,
           demoState.rackProfiles
         );
+        let simPlacements = [...placementsAfterPickup];
+        for (let i = 0; i < qty; i += 1) {
+          const simPreview = getRackSlotPlacementPreview(
+            product,
+            dropRack,
+            simPlacements,
+            dropSlotNumber,
+            demoState.rackProfiles
+          );
+          if (!simPreview.canFit) break;
+          dropBatchCount += 1;
+          simPlacements = rebalanceAllPlacements(
+            [...simPlacements, buildPlacementFromPreview(product, simPreview, new Date(Date.now() + i).toISOString())],
+            demoState.racks
+          );
+        }
       }
 
       // Pickup calculations (4001..4003)
@@ -1175,11 +1200,14 @@
         product,
         qty,
         matchingPlacements,
+        placementsOnPickupRack,
+        pickupBatchPlacements,
         pickupPlacement: placementOnPickupRack,
         pickupRack,
         dropRack,
         pickupPreview,
         dropPreview,
+        dropBatchCount,
         suggestions,
         plcValues,
         pickupTarget3d,
@@ -1203,19 +1231,27 @@
 
       // Current Placed Location banner
       const banner = $("currentPlacedBanner");
+      const placeBtn = $("btnPlaceInPickupRack");
+      if (placeBtn) placeBtn.textContent = task.qty > 1 ? `+ Place (${task.qty})` : "+ Place";
       if (task.matchingPlacements.length === 0) {
         banner.style.background = "#fff7ed";
         banner.style.borderColor = "#fdba74";
         banner.style.color = "#9a3412";
         banner.innerHTML = `<strong>Not placed in 3D yet.</strong> Pickup uses Rack ID <strong>${task.plcValues.pickupRackId}</strong> (or click <strong>+ Place</strong>).`;
       } else {
-        const first = task.pickupPlacement || task.matchingPlacements[0];
-        const r = demoState.racks.find((rk) => rk.id === first.rackId);
-        const rId = r ? r.plcRackId : getPlcRackIdFromName(first.rackName);
+        const byRack = new Map();
+        for (const pl of task.matchingPlacements) {
+          const r = demoState.racks.find((rk) => rk.id === pl.rackId);
+          const rId = r ? r.plcRackId : getPlcRackIdFromName(pl.rackName);
+          const label = `Rack ${pl.rackName} (ID ${rId})`;
+          byRack.set(label, (byRack.get(label) || 0) + 1);
+        }
+        const summaryText = [...byRack.entries()].map(([lbl, cnt]) => `${lbl}: <strong>${cnt}</strong>`).join(" • ");
+        const readyPickCount = task.pickupBatchPlacements.length;
         banner.style.background = "#f0f9ff";
         banner.style.borderColor = "#7dd3fc";
         banner.style.color = "#0c4a6e";
-        banner.innerHTML = `<strong>Currently Placed (${task.matchingPlacements.length}):</strong> Rack ${first.rackName} (<strong>ID ${rId}</strong>) • Slot ${first.slotNumber} / Row ${first.rowNumber} • Start X:${Math.round(first.xStart)}mm`;
+        banner.innerHTML = `<strong>Currently Placed (${task.matchingPlacements.length}):</strong> ${summaryText}<br/><span style="font-size:10.5px;">Will pick <strong>${readyPickCount > 0 ? readyPickCount : 0}/${task.qty}</strong> from Pickup Rack ID <strong>${task.plcValues.pickupRackId}</strong></span>`;
       }
 
       // Placed instances dropdown
@@ -1704,8 +1740,11 @@
         if (!dp.reasons.fitsWidth) fails.push("No width space");
         if (!dp.reasons.hasLaneRoom) fails.push("Depth lane full");
         if (!dp.reasons.fitsWeight) fails.push("Exceeds max weight");
+        const pickCountText = task.pickupBatchPlacements.length > 0
+          ? `Pick ${Math.min(task.pickupBatchPlacements.length, task.dropBatchCount)}/${task.qty} from ID ${task.plcValues.pickupRackId}`
+          : `Place ${Math.min(task.qty, task.dropBatchCount)}/${task.qty}`;
         $("fitDetailText").textContent = dp.canFit
-          ? `Pick ID ${task.plcValues.pickupRackId} (Row ${task.plcValues.pickupRowZ}, Dist ${task.plcValues.pickupStartDistanceY}mm) → Drop ID ${task.plcValues.dropRackId} (Row ${task.plcValues.dropRow}, Dist ${task.plcValues.dropStartDistance}mm)`
+          ? `${pickCountText} → Drop ID ${task.plcValues.dropRackId} (Row ${task.plcValues.dropRow}, Start ${task.plcValues.dropStartDistance}mm, Fits ${task.dropBatchCount}/${task.qty})`
           : `Blocked in 3D: ${fails.join(", ")}`;
       } else {
         $("mFitStatus").textContent = "MANUAL ID";
@@ -1788,24 +1827,58 @@
       if (!task.product || !task.dropRack || !task.dropPreview || !task.dropPreview.canFit) {
         return 0;
       }
-      const nextPlacements = task.pickupPlacement
-        ? demoState.placements.filter((p) => p.id !== task.pickupPlacement.id)
-        : [...demoState.placements];
-      const preview = getRackSlotPlacementPreview(
-        task.product,
-        task.dropRack,
-        nextPlacements,
-        dropSlotNumber,
-        demoState.rackProfiles
-      );
-      if (!preview.canFit) return 0;
-      const created = buildPlacementFromPreview(task.product, preview, new Date().toISOString());
-      nextPlacements.push(created);
-      demoState.placements = rebalanceAllPlacements(nextPlacements, demoState.racks);
-      syncLocationsFromProduct(created.id);
+      let nextPlacements = [...demoState.placements];
+      let movedCount = 0;
+      let lastCreatedId = "";
+
+      if (task.pickupBatchPlacements.length > 0) {
+        for (const sourceBox of task.pickupBatchPlacements) {
+          const withoutSource = nextPlacements.filter((p) => p.id !== sourceBox.id);
+          const preview = getRackSlotPlacementPreview(
+            task.product,
+            task.dropRack,
+            withoutSource,
+            dropSlotNumber,
+            demoState.rackProfiles
+          );
+          if (!preview.canFit) break;
+          const created = buildPlacementFromPreview(
+            task.product,
+            preview,
+            new Date(Date.now() + movedCount).toISOString()
+          );
+          withoutSource.push(created);
+          nextPlacements = rebalanceAllPlacements(withoutSource, demoState.racks);
+          lastCreatedId = created.id;
+          movedCount += 1;
+        }
+      } else {
+        for (let i = 0; i < task.qty; i += 1) {
+          const preview = getRackSlotPlacementPreview(
+            task.product,
+            task.dropRack,
+            nextPlacements,
+            dropSlotNumber,
+            demoState.rackProfiles
+          );
+          if (!preview.canFit) break;
+          const created = buildPlacementFromPreview(
+            task.product,
+            preview,
+            new Date(Date.now() + i).toISOString()
+          );
+          nextPlacements = rebalanceAllPlacements([...nextPlacements, created], demoState.racks);
+          lastCreatedId = created.id;
+          movedCount += 1;
+        }
+      }
+
+      if (movedCount === 0) return 0;
+      demoState.placements = nextPlacements;
+      syncLocationsFromProduct(lastCreatedId);
       saveDemoState();
       renderAll();
-      return 1;
+      return movedCount;
     }
 
     function renderAll() {
@@ -1927,23 +2000,37 @@
         showBanner("Select a configured Pickup Rack (e.g. Rack ID 1 or 3) to place in 3D.", "warn");
         return;
       }
-      const preview = getRackSlotPlacementPreview(
-        task.product,
-        task.pickupRack,
-        demoState.placements,
-        pickupSlotNumber,
-        demoState.rackProfiles
-      );
-      if (!preview.canFit) {
+      let nextPlacements = [...demoState.placements];
+      let placedCount = 0;
+      let lastCreatedId = "";
+      let firstPreview = null;
+      for (let i = 0; i < task.qty; i += 1) {
+        const preview = getRackSlotPlacementPreview(
+          task.product,
+          task.pickupRack,
+          nextPlacements,
+          pickupSlotNumber,
+          demoState.rackProfiles
+        );
+        if (!preview.canFit) break;
+        if (!firstPreview) firstPreview = preview;
+        const created = buildPlacementFromPreview(task.product, preview, new Date(Date.now() + i).toISOString());
+        nextPlacements = rebalanceAllPlacements([...nextPlacements, created], demoState.racks);
+        lastCreatedId = created.id;
+        placedCount += 1;
+      }
+      if (placedCount === 0) {
         showBanner("Selected Pickup Rack slot cannot fit this product in 3D.", "err");
         return;
       }
-      const created = buildPlacementFromPreview(task.product, preview, new Date().toISOString());
-      demoState.placements = rebalanceAllPlacements([...demoState.placements, created], demoState.racks);
-      syncLocationsFromProduct(created.id);
+      demoState.placements = nextPlacements;
+      syncLocationsFromProduct(lastCreatedId);
       saveDemoState();
       renderAll();
-      showBanner(`Placed ${task.product.sku} at Rack ${preview.rackName} (ID ${preview.plcRackId}) Row ${preview.rowNumber}.`, "ok");
+      showBanner(
+        `Placed ${placedCount}/${task.qty} × ${task.product.sku} at Rack ${firstPreview.rackName} (ID ${firstPreview.plcRackId}) Row ${firstPreview.rowNumber}.`,
+        placedCount === task.qty ? "ok" : "warn"
+      );
     });
 
     $("btnUsePlacedPickup").addEventListener("click", () => {
@@ -2131,6 +2218,7 @@
         demoState.placements = rebalanceAllPlacements(nextPlacements, demoState.racks);
       }
 
+      $("taskQty").value = String(Math.min(5, Math.max(1, draft.qty)));
       syncLocationsFromProduct(lastCreatedId);
       saveDemoState();
       renderAll();
@@ -2263,7 +2351,7 @@
         const moved = commitMoveToInventory(task);
         logLastCommand("PICK & DROP", task, 0, true);
         if (moved > 0) {
-          showBanner(`Simulated Pick (ID ${task.plcValues.pickupRackId}) → Drop (ID ${task.plcValues.dropRackId}) in 3D.`, "ok");
+          showBanner(`Simulated Pick (ID ${task.plcValues.pickupRackId}) → Drop (ID ${task.plcValues.dropRackId}) for ${moved}/${task.qty} unit${moved === 1 ? "" : "s"} in 3D.`, moved === task.qty ? "ok" : "warn");
         } else {
           showBanner(`Simulated coordinates logged (3D rack not matched/full for ID ${task.plcValues.dropRackId}).`, "warn");
         }
@@ -2280,10 +2368,10 @@
           lastPlcRead = res.readResult;
           renderPlcBitsStrip(res.readResult.commandFeedback);
         }
-        let msg = `Sent Pick (ID ${task.plcValues.pickupRackId}) → Drop (ID ${task.plcValues.dropRackId}) to PLC in ${res.writeResult.durationMs} ms`;
+        let msg = `Sent Pick (ID ${task.plcValues.pickupRackId}) → Drop (ID ${task.plcValues.dropRackId}) Qty=${task.qty} to PLC in ${res.writeResult.durationMs} ms`;
         if ($("chkAutoCommit").checked) {
           const moved = commitMoveToInventory(task);
-          if (moved > 0) msg += " & updated 3D location.";
+          if (moved > 0) msg += ` & updated ${moved} box${moved === 1 ? "" : "es"} in 3D.`;
           else renderDistanceAndPlcPanel(computeCurrentTask());
         } else {
           renderDistanceAndPlcPanel(computeCurrentTask());
