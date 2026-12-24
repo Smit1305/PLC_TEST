@@ -655,14 +655,23 @@
         <!-- Tab 3: Product Config -->
         <div id="tab-products" class="panel-scroll" style="display:none;">
           <div class="box">
-            <div class="box-title">Add New Product / SKU</div>
+            <div class="box-title">
+              <span>Add Product &amp; Auto-Place (Pickora)</span>
+              <span id="addProdFitBadge" style="font-size:10.5px;font-weight:800;color:#047857;">--</span>
+            </div>
+            <div>
+              <label class="lbl" for="newProdSkuMaster">SKU Master (Optional Auto-Fill)</label>
+              <select id="newProdSkuMaster">
+                <option value="">Create new SKU</option>
+              </select>
+            </div>
             <div class="grid-2">
               <div>
                 <label class="lbl" for="newProdSku">SKU</label>
                 <input id="newProdSku" type="text" value="SKU-NEW" />
               </div>
               <div>
-                <label class="lbl" for="newProdName">Name</label>
+                <label class="lbl" for="newProdName">Product Name</label>
                 <input id="newProdName" type="text" value="Test Box" />
               </div>
             </div>
@@ -680,22 +689,44 @@
                 <input id="newProdH" type="number" min="1" max="1000" value="108" />
               </div>
             </div>
-            <div class="grid-2">
+            <div class="grid-3">
               <div>
                 <label class="lbl" for="newProdWeight">Weight (g)</label>
                 <input id="newProdWeight" type="number" min="1" max="50000" value="300" />
               </div>
               <div>
-                <label class="lbl" for="newProdSizeCat">Rack Size Match</label>
+                <label class="lbl" for="newProdQty">Qty to Add</label>
+                <input id="newProdQty" type="number" min="1" max="50" value="1" />
+              </div>
+              <div>
+                <label class="lbl" for="newProdSizeCat">Rack Tier</label>
                 <select id="newProdSizeCat">
-                  <option value="auto" selected>Auto (by Height)</option>
+                  <option value="auto" selected>Auto (Height)</option>
                   <option value="small">Small (1)</option>
                   <option value="medium">Medium (2)</option>
                   <option value="large">Large (3)</option>
                 </select>
               </div>
             </div>
-            <button id="btnAddProduct" class="primary" type="button">+ Add Product</button>
+
+            <div id="addProdRuleBadge" style="padding:5px 8px;border-radius:6px;background:#ecfdf5;border:1px solid #a7f3d0;font-size:11px;font-weight:700;color:#065f46;display:flex;justify-content:space-between;align-items:center;">
+              <span>Rack Placement Rule</span>
+              <span id="addProdRuleTier">SMALL → SMALL Racks</span>
+            </div>
+
+            <div id="addProdSuggestions" style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto;"></div>
+
+            <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;cursor:pointer;">
+              <input id="chkAutoPlaceNewProd" type="checkbox" checked style="width:14px;height:14px;" />
+              Auto-place into suggested slots in 3D on Add
+            </label>
+
+            <button id="btnAddProduct" class="primary" type="button">+ Add Product &amp; Place in 3D</button>
+          </div>
+
+          <div class="box" style="padding:8px;">
+            <label class="lbl" for="prodSearchInput">Product Master / Placed SKUs</label>
+            <input id="prodSearchInput" type="search" placeholder="Search SKU or product name..." />
           </div>
 
           <div id="productConfigList" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -841,10 +872,12 @@
       createDefaultDemoState,
       createRackFromProfile,
       findFifoPlacementBySku,
+      findProductBatchSlotSuggestions,
       findProductSlotSuggestions,
       getPlcRackIdFromName,
       getPlcRackSizeCode,
       getRackSlotPlacementPreview,
+      getRequiredRackCategory,
       getSlotRowNumber,
       normalizeRacksLayout,
       rebalanceAllPlacements,
@@ -1405,17 +1438,122 @@
       });
     }
 
+    function readNewProductDraft() {
+      const sku = $("newProdSku").value.trim() || `SKU-${demoState.products.length + 1}`;
+      const name = $("newProdName").value.trim() || sku;
+      const width = Math.max(1, Math.min(1600, Math.round(Number($("newProdW").value) || 100)));
+      const length = Math.max(1, Math.min(1600, Math.round(Number($("newProdL").value) || 100)));
+      const height = Math.max(1, Math.round(Number($("newProdH").value) || 100));
+      const weight = Math.max(1, Math.round(Number($("newProdWeight").value) || 300));
+      const qty = Math.max(1, Math.min(50, Math.round(Number($("newProdQty").value) || 1)));
+      const sizeCategory = $("newProdSizeCat").value || "auto";
+      return { sku, name, width, length, height, weight, qty, sizeCategory };
+    }
+
+    function renderNewProductPreview() {
+      const masterSel = $("newProdSkuMaster");
+      const prevMaster = masterSel.value;
+      masterSel.innerHTML = `<option value="">Create new SKU</option>`;
+      for (const p of demoState.products) {
+        const o = document.createElement("option");
+        o.value = p.id;
+        o.textContent = `${p.sku} — ${p.name} (${p.width}x${p.length}x${p.height}mm)`;
+        masterSel.appendChild(o);
+      }
+      if (prevMaster && demoState.products.some((p) => p.id === prevMaster)) {
+        masterSel.value = prevMaster;
+      }
+
+      const draft = readNewProductDraft();
+      const activeTier = getRequiredRackCategory(draft, demoState.rackProfiles);
+      $("addProdRuleTier").textContent = `${activeTier.toUpperCase()} → ${activeTier.toUpperCase()} Racks`;
+
+      const batch = findProductBatchSlotSuggestions(
+        draft,
+        demoState.racks,
+        demoState.placements,
+        demoState.rackProfiles,
+        draft.qty
+      );
+      const fitBadge = $("addProdFitBadge");
+      fitBadge.textContent = `${batch.length}/${draft.qty} Fits`;
+      fitBadge.style.color = batch.length === draft.qty ? "#047857" : batch.length > 0 ? "#b45309" : "#b91c1c";
+
+      $("btnAddProduct").textContent = $("chkAutoPlaceNewProd").checked
+        ? `+ Add Product & Place ${batch.length}/${draft.qty} in 3D`
+        : "+ Add Product to Catalog";
+
+      const listEl = $("addProdSuggestions");
+      listEl.innerHTML = "";
+      if (batch.length === 0) {
+        listEl.innerHTML = `<div style="font-size:11px;color:#b91c1c;padding:5px 7px;border:1px dashed #fca5a5;border-radius:6px;background:#fef2f2;">No ${activeTier.toUpperCase()} rack slot currently fits ${draft.width}×${draft.length}×${draft.height}mm (check Rack Config or clear a slot).</div>`;
+        return;
+      }
+
+      batch.slice(0, 6).forEach((sug) => {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:5px 7px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:11px;";
+        row.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:700;">
+            <span>#${sug.productNumber} Rack ${sug.rackName} (ID ${sug.plcRackId}) • Row ${sug.rowNumber}</span>
+            <span class="mono" style="color:#047857;">X:${Math.round(sug.xStart)} (Mid ${Math.round(sug.xMid)})</span>
+          </div>
+          <div style="font-size:10px;color:#475569;">
+            ${sug.isExistingSkuLane ? "Same-SKU lane refill" : "New lane (+15mm clearance)"} • Pos Y:${Math.round(sug.yMid)} Z:${Math.round(sug.zMid)} mm
+          </div>
+        `;
+        listEl.appendChild(row);
+      });
+      if (batch.length > 6) {
+        const more = document.createElement("div");
+        more.style.cssText = "font-size:10.5px;color:#475569;text-align:center;";
+        more.textContent = `+ ${batch.length - 6} more placements will be applied on Add`;
+        listEl.appendChild(more);
+      }
+    }
+
     function renderProductConfigList() {
       const list = $("productConfigList");
       list.innerHTML = "";
-      for (const prod of demoState.products) {
+      const q = ($("prodSearchInput")?.value || "").trim().toLowerCase();
+      const filtered = q
+        ? demoState.products.filter((p) =>
+            [p.sku, p.name, p.category].some((val) => String(val || "").toLowerCase().includes(q))
+          )
+        : demoState.products;
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div style="font-size:11.5px;color:#64748b;text-align:center;padding:12px;">No matching SKUs.</div>`;
+        return;
+      }
+
+      for (const prod of filtered) {
+        const skuPlacements = demoState.placements.filter(
+          (pl) => pl.productId === prod.id || String(pl.sku || "").trim().toLowerCase() === String(prod.sku || "").trim().toLowerCase()
+        );
+        const placedCount = skuPlacements.length;
+        const locSummary =
+          placedCount > 0
+            ? skuPlacements
+                .slice(0, 3)
+                .map((pl) => {
+                  const r = demoState.racks.find((rk) => rk.id === pl.rackId);
+                  const rId = r ? r.plcRackId : getPlcRackIdFromName(pl.rackName);
+                  return `R${pl.rackName}(ID ${rId}) Row ${pl.rowNumber} X:${Math.round(pl.xStart)}`;
+                })
+                .join(" | ") + (placedCount > 3 ? ` (+${placedCount - 3})` : "")
+            : "Not placed in 3D";
+
         const card = document.createElement("div");
         card.className = `item-card ${prod.id === selectedProductId ? "selected" : ""}`;
         card.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong class="product-name"></strong>
-            <button class="small danger btn-del" type="button" ${demoState.products.length <= 1 ? "disabled" : ""}>Remove</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong class="product-name" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></strong>
+            <span class="mono" style="flex-shrink:0;padding:2px 6px;border-radius:999px;font-size:10.5px;font-weight:700;background:${placedCount > 0 ? "#dcfce7" : "#f1f5f9"};color:${placedCount > 0 ? "#166534" : "#475569"};">
+              Placed: ${placedCount}
+            </span>
           </div>
+          <div class="mono" style="font-size:10.5px;color:#475569;">${locSummary}</div>
           <div class="grid-3">
             <div>
               <label class="lbl">Width (4007)</label>
@@ -1445,22 +1583,89 @@
               </select>
             </div>
           </div>
+          <div class="grid-3">
+            <button class="small primary btn-place-one" type="button">+ Place 1</button>
+            <button class="small pick-btn btn-pick-one" type="button" ${placedCount === 0 ? "disabled" : ""}>Pick 1 (FIFO)</button>
+            <button class="small danger btn-del" type="button" ${demoState.products.length <= 1 ? "disabled" : ""}>Delete SKU</button>
+          </div>
         `;
 
         const updateProd = (patch) => {
           demoState.products = demoState.products.map((p) => (p.id === prod.id ? { ...p, ...patch } : p));
+          const updated = demoState.products.find((p) => p.id === prod.id);
+          if (updated) {
+            demoState.placements = rebalanceAllPlacements(
+              demoState.placements.map((pl) =>
+                pl.productId === prod.id || String(pl.sku || "").trim().toLowerCase() === String(prod.sku || "").trim().toLowerCase()
+                  ? {
+                      ...pl,
+                      productWidth: updated.width,
+                      productLength: updated.length,
+                      productHeight: updated.height,
+                      productWeight: updated.weight || 100,
+                    }
+                  : pl
+              ),
+              demoState.racks
+            );
+          }
           saveDemoState();
           renderAll();
         };
 
         card.querySelector(".product-name").textContent = prod.sku + " - " + prod.name;
-        card.querySelector(".btn-del").addEventListener("click", () => {
-          if (demoState.products.length <= 1) return;
-          demoState.products = demoState.products.filter((p) => p.id !== prod.id);
-          if (selectedProductId === prod.id) selectedProductId = demoState.products[0]?.id || "";
+        card.querySelector(".btn-place-one").addEventListener("click", () => {
+          const suggestions = findProductBatchSlotSuggestions(
+            prod,
+            demoState.racks,
+            demoState.placements,
+            demoState.rackProfiles,
+            1
+          );
+          if (suggestions.length === 0) {
+            showBanner(`No fitting rack slot left in 3D for ${prod.sku}.`, "err");
+            return;
+          }
+          const created = buildPlacementFromPreview(prod, suggestions[0], new Date().toISOString());
+          demoState.placements = rebalanceAllPlacements([...demoState.placements, created], demoState.racks);
+          selectedProductId = prod.id;
+          syncLocationsFromProduct(created.id);
           saveDemoState();
           renderAll();
+          showBanner(`Placed ${prod.sku} in Rack ${suggestions[0].rackName} (ID ${suggestions[0].plcRackId}) Row ${suggestions[0].rowNumber} at X:${Math.round(suggestions[0].xStart)}mm.`, "ok");
         });
+
+        card.querySelector(".btn-pick-one").addEventListener("click", () => {
+          const fifo = findFifoPlacementBySku(demoState.placements, prod.sku);
+          if (!fifo) return;
+          demoState.placements = rebalanceAllPlacements(
+            demoState.placements.filter((pl) => pl.id !== fifo.id),
+            demoState.racks
+          );
+          selectedProductId = prod.id;
+          syncLocationsFromProduct();
+          saveDemoState();
+          renderAll();
+          showBanner(`Picked/Removed 1 unit of ${prod.sku} from Rack ${fifo.rackName} Row ${fifo.rowNumber} in 3D.`, "ok");
+        });
+
+        card.querySelector(".btn-del").addEventListener("click", () => {
+          if (demoState.products.length <= 1) return;
+          const normSku = String(prod.sku || "").trim().toLowerCase();
+          demoState.products = demoState.products.filter((p) => p.id !== prod.id);
+          demoState.placements = rebalanceAllPlacements(
+            demoState.placements.filter(
+              (pl) => pl.productId !== prod.id && String(pl.sku || "").trim().toLowerCase() !== normSku
+            ),
+            demoState.racks
+          );
+          if (selectedProductId === prod.id) selectedProductId = demoState.products[0]?.id || "";
+          syncLocationsFromProduct();
+          saveDemoState();
+          renderAll();
+          showBanner(`Deleted ${prod.sku} and removed its placed boxes from 3D.`, "warn");
+        });
+
         card.querySelector(".inp-w").addEventListener("change", (e) => updateProd({ width: Math.max(1, Math.min(1600, Math.round(Number(e.target.value) || 1))) }));
         card.querySelector(".inp-l").addEventListener("change", (e) => updateProd({ length: Math.max(1, Math.min(1600, Math.round(Number(e.target.value) || 1))) }));
         card.querySelector(".inp-h").addEventListener("change", (e) => updateProd({ height: Math.max(1, Math.round(Number(e.target.value) || 1)) }));
@@ -1607,6 +1812,7 @@
       const task = computeCurrentTask();
       renderTaskControls(task);
       renderRackConfigList();
+      renderNewProductPreview();
       renderProductConfigList();
       renderDistanceAndPlcPanel(task);
       renderInventoryBar();
@@ -1857,31 +2063,87 @@
       showBanner(`Added Rack ${created.name} (PLC ID ${created.plcRackId})`, "ok");
     });
 
+    $("newProdSkuMaster").addEventListener("change", (e) => {
+      const chosen = demoState.products.find((p) => p.id === e.target.value);
+      if (chosen) {
+        $("newProdSku").value = chosen.sku;
+        $("newProdName").value = chosen.name;
+        $("newProdW").value = String(chosen.width);
+        $("newProdL").value = String(chosen.length);
+        $("newProdH").value = String(chosen.height);
+        $("newProdWeight").value = String(chosen.weight || 300);
+        $("newProdSizeCat").value = chosen.sizeCategory || "auto";
+      }
+      renderNewProductPreview();
+    });
+
+    for (const id of ["newProdSku", "newProdName", "newProdW", "newProdL", "newProdH", "newProdWeight", "newProdQty", "newProdSizeCat", "chkAutoPlaceNewProd"]) {
+      $(id).addEventListener("input", renderNewProductPreview);
+      $(id).addEventListener("change", renderNewProductPreview);
+    }
+
+    $("prodSearchInput").addEventListener("input", renderProductConfigList);
+
     $("btnAddProduct").addEventListener("click", () => {
-      const sku = $("newProdSku").value.trim() || `SKU-${demoState.products.length + 1}`;
-      const name = $("newProdName").value.trim() || sku;
-      const width = Math.max(1, Math.min(1600, Math.round(Number($("newProdW").value) || 100)));
-      const length = Math.max(1, Math.min(1600, Math.round(Number($("newProdL").value) || 100)));
-      const height = Math.max(1, Math.round(Number($("newProdH").value) || 100));
-      const weight = Math.max(1, Math.round(Number($("newProdWeight").value) || 300));
-      const sizeCategory = $("newProdSizeCat").value || "auto";
-      const prod = {
-        id: `prod-${Date.now().toString(36)}`,
-        sku,
-        name,
-        category: sizeCategory,
-        sizeCategory,
-        width,
-        length,
-        height,
-        weight,
-        defaultQty: 1,
-      };
-      demoState.products.push(prod);
+      const draft = readNewProductDraft();
+      const normSku = draft.sku.toLowerCase();
+      let prod = demoState.products.find(
+        (p) =>
+          String(p.sku || "").trim().toLowerCase() === normSku &&
+          Number(p.width) === draft.width &&
+          Number(p.length) === draft.length &&
+          Number(p.height) === draft.height
+      );
+      if (!prod) {
+        prod = {
+          id: `prod-${Date.now().toString(36)}`,
+          sku: draft.sku,
+          name: draft.name,
+          category: draft.sizeCategory,
+          sizeCategory: draft.sizeCategory,
+          width: draft.width,
+          length: draft.length,
+          height: draft.height,
+          weight: draft.weight,
+          defaultQty: draft.qty,
+        };
+        demoState.products.push(prod);
+      }
       selectedProductId = prod.id;
+
+      let placedCount = 0;
+      let lastCreatedId = "";
+      if ($("chkAutoPlaceNewProd").checked) {
+        const batch = findProductBatchSlotSuggestions(
+          prod,
+          demoState.racks,
+          demoState.placements,
+          demoState.rackProfiles,
+          draft.qty
+        );
+        let nextPlacements = [...demoState.placements];
+        batch.forEach((sug, idx) => {
+          const created = buildPlacementFromPreview(prod, sug, new Date(Date.now() + idx).toISOString());
+          nextPlacements.push(created);
+          lastCreatedId = created.id;
+          placedCount += 1;
+        });
+        demoState.placements = rebalanceAllPlacements(nextPlacements, demoState.racks);
+      }
+
+      syncLocationsFromProduct(lastCreatedId);
       saveDemoState();
       renderAll();
-      showBanner(`Added product ${sku} (${width}x${length}x${height}mm)`, "ok");
+
+      if (!$("chkAutoPlaceNewProd").checked) {
+        showBanner(`Added product ${prod.sku} to catalog (${draft.width}x${draft.length}x${draft.height}mm).`, "ok");
+      } else if (placedCount === draft.qty) {
+        showBanner(`Added ${prod.sku} & placed ${placedCount} box${placedCount === 1 ? "" : "es"} into 3D racks.`, "ok");
+      } else if (placedCount > 0) {
+        showBanner(`Added ${prod.sku} & placed ${placedCount}/${draft.qty} in 3D (${draft.qty - placedCount} did not fit).`, "warn");
+      } else {
+        showBanner(`Added ${prod.sku} to catalog, but no rack slot had space to place in 3D.`, "warn");
+      }
     });
 
     $("btnClearPlacements").addEventListener("click", () => {

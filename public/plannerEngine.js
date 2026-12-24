@@ -518,6 +518,28 @@ export function rebalanceAllPlacements(placements, racks) {
   return next;
 }
 
+export function findProductBatchSlotSuggestions(
+  product,
+  racks,
+  placements,
+  rackProfiles = DEFAULT_RACK_PROFILES,
+  count = 1
+) {
+  const total = Math.max(0, Math.round(Number(count) || 0));
+  if (!product || total <= 0) return [];
+  const results = [];
+  let simulated = [...placements];
+
+  for (let i = 0; i < total; i += 1) {
+    const best = findProductSlotSuggestions(product, racks, simulated, rackProfiles)[0];
+    if (!best) break;
+    results.push({ ...best, productNumber: i + 1 });
+    const created = buildPlacementFromPreview(product, best, new Date(Date.now() + i).toISOString());
+    simulated = rebalanceAllPlacements([...simulated, created], racks);
+  }
+  return results;
+}
+
 export function findFifoPlacementBySku(placements, sku) {
   const normalizedSku = String(sku || "").trim().toLowerCase();
   if (!normalizedSku) return null;
