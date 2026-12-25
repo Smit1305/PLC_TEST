@@ -649,6 +649,31 @@
             <button id="btnAddRack" class="primary" type="button">+ Add Rack (A–H)</button>
           </div>
 
+          <div class="box">
+            <div class="box-title">
+              <span>Size Tier Slot Heights (mm)</span>
+              <span style="font-size:10px;color:#475569;font-weight:600;">Auto-match &amp; Profiles</span>
+            </div>
+            <div class="grid-3">
+              <div>
+                <label class="lbl" for="profSmallH">Small (1)</label>
+                <input id="profSmallH" type="number" min="60" max="1500" value="160" />
+              </div>
+              <div>
+                <label class="lbl" for="profMedH">Medium (2)</label>
+                <input id="profMedH" type="number" min="60" max="1500" value="265" />
+              </div>
+              <div>
+                <label class="lbl" for="profLargeH">Large (3)</label>
+                <input id="profLargeH" type="number" min="60" max="1500" value="400" />
+              </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;cursor:pointer;">
+              <input id="chkSyncTierToRacks" type="checkbox" checked style="width:14px;height:14px;" />
+              Update existing racks of the same size tier
+            </label>
+          </div>
+
           <div id="rackConfigList" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
 
@@ -1392,6 +1417,21 @@
     }
 
     function renderRackConfigList() {
+      const profiles = demoState.rackProfiles || structuredClone(DEFAULT_RACK_PROFILES);
+      demoState.rackProfiles = profiles;
+      $("profSmallH").value = String(profiles.small?.slotHeight ?? 160);
+      $("profMedH").value = String(profiles.medium?.slotHeight ?? 265);
+      $("profLargeH").value = String(profiles.large?.slotHeight ?? 400);
+
+      const newProfSel = $("newRackProfile");
+      const prevNewProf = newProfSel.value || "small";
+      newProfSel.innerHTML = `
+        <option value="small">Small (${profiles.small?.slotHeight ?? 160}mm slot)</option>
+        <option value="medium">Medium (${profiles.medium?.slotHeight ?? 265}mm slot)</option>
+        <option value="large">Large (${profiles.large?.slotHeight ?? 400}mm slot)</option>
+      `;
+      newProfSel.value = prevNewProf;
+
       $("rackSpacingInput").value = String(demoState.rackSpacing ?? 470);
       const list = $("rackConfigList");
       list.innerHTML = "";
@@ -1492,7 +1532,7 @@
         card.querySelector(".inp-plcid").addEventListener("change", (e) => updateRack({ plcRackId: Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 1))) }));
         card.querySelector(".inp-cat").addEventListener("change", (e) => {
           const cat = e.target.value;
-          const prof = DEFAULT_RACK_PROFILES[cat];
+          const prof = (demoState.rackProfiles || DEFAULT_RACK_PROFILES)[cat] || DEFAULT_RACK_PROFILES[cat];
           updateRack({ sizeCategory: cat, slotHeight: prof.slotHeight, maxWeightKg: prof.maxWeightKg });
         });
         card.querySelector(".inp-maxkg").addEventListener("change", (e) => updateRack({ maxWeightKg: Math.max(1, Number(e.target.value) || 60) }));
@@ -2292,6 +2332,41 @@
         renderAll();
       });
     }
+
+    function updateTierProfileHeight(tier, nextVal) {
+      const profiles = demoState.rackProfiles || structuredClone(DEFAULT_RACK_PROFILES);
+      demoState.rackProfiles = profiles;
+      const oldH = Number(profiles[tier]?.slotHeight ?? DEFAULT_RACK_PROFILES[tier].slotHeight);
+      const nextH = Math.max(60, Math.min(1500, Math.round(Number(nextVal) || oldH)));
+      const tierLabel = tier.charAt(0).toUpperCase() + tier.slice(1);
+      profiles[tier] = {
+        ...(profiles[tier] || DEFAULT_RACK_PROFILES[tier]),
+        slotHeight: nextH,
+        label: `${tierLabel} Slot (${nextH}mm)`,
+      };
+
+      if ($("chkSyncTierToRacks")?.checked) {
+        demoState.racks = normalizeRacksLayout(
+          demoState.racks.map((r) => {
+            if (r.sizeCategory !== tier) return r;
+            const base = Number.isFinite(r.reservedBaseHeight) ? r.reservedBaseHeight : 0;
+            const wasSingleSlotMatch = Math.abs((r.height - base) - oldH) <= 1;
+            const nextHeight = wasSingleSlotMatch ? base + nextH : r.height;
+            return { ...r, slotHeight: nextH, height: nextHeight };
+          }),
+          demoState.rackSpacing
+        );
+        demoState.placements = rebalanceAllPlacements(demoState.placements, demoState.racks);
+      }
+
+      saveDemoState();
+      renderAll();
+      showBanner(`Updated ${tierLabel} slot height to ${nextH} mm.`, "ok");
+    }
+
+    $("profSmallH").addEventListener("change", (e) => updateTierProfileHeight("small", e.target.value));
+    $("profMedH").addEventListener("change", (e) => updateTierProfileHeight("medium", e.target.value));
+    $("profLargeH").addEventListener("change", (e) => updateTierProfileHeight("large", e.target.value));
 
     $("rackSpacingInput").addEventListener("change", (e) => {
       demoState.rackSpacing = Math.max(0, Number(e.target.value) || 0);
