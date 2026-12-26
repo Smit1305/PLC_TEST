@@ -550,8 +550,8 @@
               <div>
                 <label class="lbl" for="distanceMode">Distance Value (4003/4006)</label>
                 <select id="distanceMode">
-                  <option value="start" selected>Start Dist (xStart)</option>
-                  <option value="mid">Center Mid (xMid)</option>
+                  <option value="mid" selected>Center Mid (xMid)</option>
+                  <option value="start">Start Dist (xStart)</option>
                 </select>
               </div>
             </div>
@@ -1947,8 +1947,9 @@
         const pickCountText = task.pickupBatchPlacements.length > 0
           ? `Pick ${Math.min(task.pickupBatchPlacements.length, task.dropBatchCount)}/${task.qty} from ID ${task.plcValues.pickupRackId}`
           : `Place ${Math.min(task.qty, task.dropBatchCount)}/${task.qty}`;
+        const distTag = $("distanceMode").value === "mid" ? "Mid" : "Start";
         $("fitDetailText").textContent = dp.canFit
-          ? `${pickCountText} → Drop ID ${task.plcValues.dropRackId} (Row ${task.plcValues.dropRow}, Start ${task.plcValues.dropStartDistance}mm, Fits ${task.dropBatchCount}/${task.qty})`
+          ? `${pickCountText} → Drop ID ${task.plcValues.dropRackId} (Row ${task.plcValues.dropRow}, ${distTag} ${task.plcValues.dropStartDistance}mm, Fits ${task.dropBatchCount}/${task.qty})`
           : `Blocked in 3D: ${fails.join(", ")}`;
       } else {
         $("mFitStatus").textContent = "MANUAL ID";
@@ -1958,14 +1959,15 @@
         $("fitDetailText").textContent = `Manual Rack IDs: Pick ID ${task.plcValues.pickupRackId} (Row ${task.plcValues.pickupRowZ}, Dist ${task.plcValues.pickupStartDistanceY}mm) → Drop ID ${task.plcValues.dropRackId} (Row ${task.plcValues.dropRow}, Dist ${task.plcValues.dropStartDistance}mm)`;
       }
 
+      const useMid = $("distanceMode").value === "mid";
       const v = task.plcValues;
       const rows = [
         [4001, "Pickup Rack ID", v.pickupRackId],
         [4002, "Pickup Row (Z)", v.pickupRowZ],
-        [4003, "Pickup Start Dist (Y)", v.pickupStartDistanceY],
+        [4003, useMid ? "Pickup Mid Dist (X)" : "Pickup Start Dist (X)", v.pickupStartDistanceY],
         [4004, "Drop Rack ID", v.dropRackId],
         [4005, "Drop Row Number", v.dropRow],
-        [4006, "Drop Start Dist", v.dropStartDistance],
+        [4006, useMid ? "Drop Mid Dist (X)" : "Drop Start Dist (X)", v.dropStartDistance],
         [4007, "Product Width", v.productWidth],
         [4008, "Product Length", v.productLength],
         [4009, "Qty of Product", v.qtyOfProduct],
