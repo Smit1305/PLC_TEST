@@ -4,6 +4,8 @@ import {
   PLATFORM_THICKNESS_MM,
   calculateRackSlots,
   getReservedBaseHeight,
+  getSlotFloorY,
+  getSlotRowNumber,
 } from "/plannerEngine.js";
 
 export const MM_TO_SCENE = 1 / 1600;
@@ -200,6 +202,16 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
         pickTargets.push(plat);
       }
 
+      if (possibleSlots > 1 && possibleSlots <= 12) {
+        for (let s = 1; s <= possibleSlots; s += 1) {
+          const sy = getSlotFloorY(rack, s) * MM_TO_SCENE + 0.02;
+          registerLabel(
+            new THREE.Vector3(rx - width / 2 - 0.03, sy, rz + depth / 2),
+            `<span style="color:#475569;font-family:monospace;">S${s}/R${getSlotRowNumber(rack, s)}</span>`
+          );
+        }
+      }
+
       // Reserved bottom base
       addBox(rackGroup, [0, reservedBaseHeight / 2, 0], [width, reservedBaseHeight, depth], 0xcbd5e1, 0.5);
 
@@ -233,7 +245,7 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
         const pd = Math.min(p.productLength * MM_TO_SCENE, depth);
         const xCenter = p.xEnd > p.xStart ? p.xStart + (p.xEnd - p.xStart) / 2 : p.xMid;
         const px = Math.min(Math.max(xCenter * MM_TO_SCENE - width / 2, -width / 2 + pw / 2), width / 2 - pw / 2);
-        const slotBaseY = reservedBaseHeight + (p.slotNumber - 1) * slotHeight;
+        const slotBaseY = getSlotFloorY(rack, p.slotNumber) * MM_TO_SCENE;
         const yOff = p.yEnd > p.yStart ? p.yStart * MM_TO_SCENE : 0;
         const py = Math.min(slotBaseY + PLATFORM_THICKNESS + yOff + ph / 2, height - ph / 2);
         const zOff = p.zEnd > p.zStart ? p.zStart * MM_TO_SCENE : 0;
@@ -320,7 +332,7 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
     const pd = Math.min(productDims.length * MM_TO_SCENE, depth);
     const xCenter = target.xStart + productDims.width / 2;
     const tx = Math.min(Math.max(xCenter * MM_TO_SCENE - width / 2, -width / 2 + pw / 2), width / 2 - pw / 2);
-    const slotBaseY = reservedBaseHeight + (target.slotNumber - 1) * slotHeight;
+    const slotBaseY = getSlotFloorY(rack, target.slotNumber) * MM_TO_SCENE;
     const ty = Math.min(slotBaseY + PLATFORM_THICKNESS + ph / 2, height - ph / 2);
     const zStart = target.zStart ?? Math.max(rack.depth - productDims.length, 0);
     const tz = Math.min(-depth / 2 + zStart * MM_TO_SCENE + pd / 2, depth / 2 - pd / 2);

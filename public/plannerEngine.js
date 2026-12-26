@@ -71,6 +71,13 @@ export function calculateRackSlots(rack) {
   };
 }
 
+export function getSlotFloorY(rack, slotNumber) {
+  const { reservedBase, possibleSlots } = calculateRackSlots(rack);
+  const clamped = Math.max(1, Math.min(possibleSlots, Math.round(Number(slotNumber) || 1)));
+  const indexFromBottom = possibleSlots - clamped;
+  return reservedBase + indexFromBottom * rack.slotHeight;
+}
+
 export function getPlcRackIdFromName(rackName) {
   const idx = RACK_NAMES.indexOf(String(rackName || "").trim().toUpperCase());
   return idx >= 0 ? idx + 1 : 1;
@@ -328,8 +335,7 @@ export function getRackSlotPlacementPreview(product, rack, placements, slotNumbe
   const zStart = rack.depth - (depthIndex + 1) * product.length;
   const zEnd = zStart + product.length;
 
-  const reservedBase = getReservedBaseHeight(rack.height, rack.reservedBaseHeight);
-  const slotBaseY = reservedBase + (slotNumber - 1) * rack.slotHeight + PLATFORM_THICKNESS_MM;
+  const slotBaseY = getSlotFloorY(rack, slotNumber) + PLATFORM_THICKNESS_MM;
   const xMid = xStart + product.width / 2;
   const yMid = slotBaseY + product.height / 2;
   const zMid = zStart + product.length / 2;
@@ -495,7 +501,7 @@ export function rebalanceAllPlacements(placements, racks) {
       cursor = prevEnd + sideClearance;
       const depthCap = Math.max(getDepthCapacity({ length: first.productLength }, rack.depth), 1);
       const items = sorted.slice(0, depthCap);
-      const slotBaseY = reservedBase + (first.slotNumber - 1) * rack.slotHeight + PLATFORM_THICKNESS_MM;
+      const slotBaseY = getSlotFloorY(rack, first.slotNumber) + PLATFORM_THICKNESS_MM;
 
       items.forEach((item, idx) => {
         const zStart = rack.depth - (items.length - idx) * item.productLength;
