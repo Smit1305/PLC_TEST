@@ -1190,10 +1190,10 @@
       // Drop calculations (4004..4006)
       const finalDropRackId = Math.max(1, Math.round(Number(dropRackIdNum) || 3));
       const isOutputDrop = finalDropRackId === 111 || finalDropRackId === 112;
-      const calcDropRow = isOutputDrop ? 0 : dropPreview ? dropPreview.rowNumber : 11;
-      const calcDropDist = isOutputDrop ? 0 : dropPreview ? Math.round(useMid ? dropPreview.xMid : dropPreview.xStart) : 0;
-      const finalDropRow = isOutputDrop ? 0 : dropRowOverride !== null ? Math.round(Number(dropRowOverride) || 0) : calcDropRow;
-      const finalDropDist = isOutputDrop ? 0 : dropDistOverride !== null ? Math.round(Number(dropDistOverride) || 0) : calcDropDist;
+      const calcDropRow = isOutputDrop ? null : dropPreview ? dropPreview.rowNumber : 11;
+      const calcDropDist = isOutputDrop ? null : dropPreview ? Math.round(useMid ? dropPreview.xMid : dropPreview.xStart) : 0;
+      const finalDropRow = isOutputDrop ? null : dropRowOverride !== null ? Math.round(Number(dropRowOverride) || 0) : calcDropRow;
+      const finalDropDist = isOutputDrop ? null : dropDistOverride !== null ? Math.round(Number(dropDistOverride) || 0) : calcDropDist;
 
       const rackSizeVal = dropPreview
         ? dropPreview.plcRackSize
@@ -1257,7 +1257,7 @@
       const dropSummary = isOutputDrop
         ? {
             loc: finalDropRackId === 111 ? "O1 — Product Out (ID 111)" : "O2 — Product Out 2 (ID 112)",
-            coords: `Output Station (Row ${finalDropRow}, Dist ${finalDropDist})`,
+            coords: "4005 & 4006 skipped (PLC default O1/O2)",
           }
         : dropPreview
           ? {
@@ -1410,15 +1410,15 @@
 
       fillRackAndSlot($("dropRackSelect"), $("dropSlotSelect"), dropRackIdNum, dropSlotNumber, true);
       $("dropRackIdInput").value = String(task.plcValues.dropRackId);
-      $("dropRowInput").value = String(task.plcValues.dropRow);
-      $("dropDistInput").value = String(task.plcValues.dropStartDistance);
+      $("dropRowInput").value = task.plcValues.dropRow === null ? "" : String(task.plcValues.dropRow);
+      $("dropDistInput").value = task.plcValues.dropStartDistance === null ? "" : String(task.plcValues.dropStartDistance);
 
       $("dropCoordsInputs").style.display = task.isOutputDrop ? "none" : "grid";
       $("dropSuggestionsWrap").style.display = task.isOutputDrop ? "none" : "block";
       $("dropOutNotice").style.display = task.isOutputDrop ? "block" : "none";
       if (task.isOutputDrop) {
         const outName = task.plcValues.dropRackId === 111 ? "O1 = 111" : "O2 = 112";
-        $("dropOutNotice").innerHTML = `<strong>Product Out (${outName}):</strong> No Drop Rack/Row/Dist needed (<code>4005 = 0</code>, <code>4006 = 0</code>) — PLC uses its default output location.`;
+        $("dropOutNotice").innerHTML = `<strong>Product Out (${outName}):</strong> Registers <code>4005</code> &amp; <code>4006</code> are <strong>not sent</strong> — PLC uses its default output location.`;
       }
       $("btnSendPickDrop").textContent = task.isOutputDrop
         ? `Send Product Out → ${task.plcValues.dropRackId === 111 ? "O1 (111)" : "O2 (112)"}`
@@ -2032,14 +2032,17 @@
       for (const [addr, name, val] of rows) {
         const regRead = lastPlcRead?.registers?.find((r) => r.plcAddress === addr);
         const readVal = regRead ? regRead.rawValue : "--";
-        const match = regRead && Number(regRead.rawValue) === Number(val);
+        const isSkipped = val === null || val === undefined;
+        const match = !isSkipped && regRead && Number(regRead.rawValue) === Number(val);
         const colClass = addr <= 4003 ? "col-pick" : addr <= 4006 ? "col-drop" : "";
+        const sendText = isSkipped ? '<span style="color:#64748b;font-weight:500;">Skip</span>' : `<strong>${val}</strong>`;
+        const readColor = isSkipped || !regRead ? "#64748b" : match ? "#15803d" : "#b45309";
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td class="mono"><strong>${addr}</strong></td>
           <td>${name}</td>
-          <td class="mono num ${colClass}"><strong>${val}</strong></td>
-          <td class="mono num" style="font-weight:700;color:${regRead ? (match ? "#15803d" : "#b45309") : "#64748b"}">${readVal}</td>
+          <td class="mono num ${colClass}">${sendText}</td>
+          <td class="mono num" style="font-weight:700;color:${readColor}">${readVal}</td>
         `;
         tbody.appendChild(tr);
       }
@@ -2651,10 +2654,14 @@
       const readLine = readResult?.rawValues
         ? `<div>PLC READ: [${readResult.rawValues.slice(0, 11).join(", ")}] | 4015=${readResult.commandFeedback?.raw ?? "--"} (B6=${readResult.commandFeedback?.allBits?.[6] ?? 0}, B2=${readResult.commandFeedback?.allBits?.[2] ?? 0})</div>`
         : "";
+      const dropText =
+        v.dropRow === null || v.dropStartDistance === null
+          ? `RackID=<strong>${v.dropRackId}</strong> (4005 &amp; 4006 skipped) | ${task.dropSummary.coords}`
+          : `RackID=<strong>${v.dropRackId}</strong> Row=<strong>${v.dropRow}</strong> Dist=<strong>${v.dropStartDistance}mm</strong> | ${task.dropSummary.coords}`;
       box.innerHTML = `
         <div><strong>[${time}] ${label}</strong> ${isSim ? "(3D SIM ONLY)" : `-> PLC OK (${durationMs} ms, Bit 6=1)`}</div>
         <div>PICKUP: RackID=<strong>${v.pickupRackId}</strong> Row=<strong>${v.pickupRowZ}</strong> Dist=<strong>${v.pickupStartDistanceY}mm</strong> | ${task.pickupSummary.coords}</div>
-        <div>DROP&nbsp;&nbsp;: RackID=<strong>${v.dropRackId}</strong> Row=<strong>${v.dropRow}</strong> Dist=<strong>${v.dropStartDistance}mm</strong> | ${task.dropSummary.coords}</div>
+        <div>DROP&nbsp;&nbsp;: ${dropText}</div>
         <div>ITEM&nbsp;&nbsp;: W=${v.productWidth} L=${v.productLength} Qty=${v.qtyOfProduct} RackSize=${v.rackSize} Existing=${v.existingQuantity}</div>
         ${readLine}
       `;
@@ -2692,18 +2699,45 @@
       }
 
       try {
-        const res = await api("/api/write-fields", "POST", {
-          values: task.plcValues,
-          includeSpare: false,
-          verifyAfterWrite: true,
-        });
-        if (res.readResult) {
-          lastPlcRead = res.readResult;
-          renderPlcBitsStrip(res.readResult.commandFeedback);
+        let writeDurationMs = 0;
+        let readResult = null;
+        if (task.isOutputDrop) {
+          const v = task.plcValues;
+          const items = [
+            { address: 4001, value: v.pickupRackId },
+            { address: 4002, value: v.pickupRowZ },
+            { address: 4003, value: v.pickupStartDistanceY },
+            { address: 4004, value: v.dropRackId },
+            { address: 4007, value: v.productWidth },
+            { address: 4008, value: v.productLength },
+            { address: 4009, value: v.qtyOfProduct },
+            { address: 4010, value: v.rackSize },
+            { address: 4011, value: v.existingQuantity },
+          ];
+          const writeRes = await api("/api/write-custom", "POST", {
+            items,
+            respectOffsetMode: true,
+            triggerBit6: true,
+            verifyAfterWrite: false,
+          });
+          writeDurationMs = writeRes.durationMs;
+          readResult = await api("/api/read-all");
+        } else {
+          const res = await api("/api/write-fields", "POST", {
+            values: task.plcValues,
+            includeSpare: false,
+            verifyAfterWrite: true,
+          });
+          writeDurationMs = res.writeResult.durationMs;
+          readResult = res.readResult;
+        }
+        if (readResult) {
+          lastPlcRead = readResult;
+          renderPlcBitsStrip(readResult.commandFeedback);
         }
         let msg = task.isOutputDrop
-          ? `Sent Product Out (ID ${task.plcValues.pickupRackId} → O1/O2 ${task.plcValues.dropRackId}) Qty=${task.qty} to PLC in ${res.writeResult.durationMs} ms`
-          : `Sent Pick (ID ${task.plcValues.pickupRackId}) → Drop (ID ${task.plcValues.dropRackId}) Qty=${task.qty} to PLC in ${res.writeResult.durationMs} ms`;
+          ? `Sent Product Out (ID ${task.plcValues.pickupRackId} → O1/O2 ${task.plcValues.dropRackId}, skipped 4005/4006) Qty=${task.qty} in ${writeDurationMs} ms`
+          : `Sent Pick (ID ${task.plcValues.pickupRackId}) → Drop (ID ${task.plcValues.dropRackId}) Qty=${task.qty} to PLC in ${writeDurationMs} ms`;
         if ($("chkAutoCommit").checked) {
           const moved = commitMoveToInventory(task);
           if (moved > 0) msg += task.isOutputDrop ? ` & removed ${moved} box${moved === 1 ? "" : "es"} from 3D.` : ` & updated ${moved} box${moved === 1 ? "" : "es"} in 3D.`;
@@ -2711,7 +2745,7 @@
         } else {
           renderDistanceAndPlcPanel(computeCurrentTask());
         }
-        logLastCommand(task.isOutputDrop ? "PRODUCT OUT" : "PICK & DROP", task, res.writeResult.durationMs, false, res.readResult);
+        logLastCommand(task.isOutputDrop ? "PRODUCT OUT" : "PICK & DROP", task, writeDurationMs, false, readResult);
         showBanner(msg, "ok");
       } catch (err) {
         showBanner(err.message, "err");
