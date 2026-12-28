@@ -2171,6 +2171,7 @@
         pickupTarget: task.pickupTarget3d,
         dropTargets: task.dropTargets3d,
         pickupTargets: task.pickupTargets3d,
+        outputDrop: task.isOutputDrop ? { plcRackId: task.plcValues.dropRackId, qty: task.qty } : null,
         productDims: task.product,
       });
     }
