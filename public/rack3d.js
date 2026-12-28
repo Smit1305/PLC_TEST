@@ -148,12 +148,14 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
     pickupTarget = null,
     dropTargets = null,
     pickupTargets = null,
+    inputPickup = null,
     outputDrop = null,
     productDims = null,
   }) {
     const dropList = Array.isArray(dropTargets) ? dropTargets : dropTarget ? [dropTarget] : [];
     const pickupList = Array.isArray(pickupTargets) ? pickupTargets : pickupTarget ? [pickupTarget] : [];
     let firstPickupWorldVec = null;
+    let firstDropWorldVec = null;
     currentRacks = racks;
     clearGroup(rootGroup);
     pickTargets.length = 0;
@@ -282,7 +284,7 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
       const rackDrops = productDims ? dropList.filter((t) => t && t.rackId === rack.id) : [];
       rackDrops.forEach((dt, idx) => {
         const countTag = rackDrops.length > 1 ? ` (${rackDrops.length}x)` : "";
-        renderTargetMarker(rackGroup, rack, dt, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
+        const markerPos = renderTargetMarker(rackGroup, rack, dt, productDims, width, height, depth, slotHeight, reservedBaseHeight, rx, rz, {
           color: 0x10b981,
           badgeBg: "#064e3b",
           compact: idx > 0,
@@ -290,6 +292,9 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
           title: `DROP TARGET${countTag}: RACK ${rack.name} (ID ${rack.plcRackId}) ROW ${dt.rowNumber}`,
           axisLabel: `Start:${Math.round(dt.xStart)} Mid:${Math.round(dt.xMid)} Y:${Math.round(dt.yMid)}mm`,
         });
+        if (!firstDropWorldVec && markerPos) {
+          firstDropWorldVec = markerPos;
+        }
       });
 
       // Pickup target ghost boxes (1..Qty)
@@ -311,6 +316,71 @@ export function createRackViewport3D(containerEl, overlayEl, { onSelectRack, onS
 
       rootGroup.add(rackGroup);
     });
+
+    // External Input Station (I1 = 101 / I2 = 102) when In (I1/I2) Pickup is selected
+    if (inputPickup && visibleRacks.length > 0) {
+      const maxW = Math.max(...visibleRacks.map((r) => r.width));
+      const maxH = Math.max(...visibleRacks.map((r) => r.height));
+      const inQty = Math.max(1, Math.min(5, Number(inputPickup.qty) || 1));
+      const pw = ((productDims?.width || 100) * MM_TO_SCENE);
+      const ph = ((productDims?.height || 100) * MM_TO_SCENE);
+      const pd = ((productDims?.length || 160) * MM_TO_SCENE);
+      const padGap = 16 * MM_TO_SCENE;
+      const inPadW = Math.max(320 * MM_TO_SCENE, inQty * pw + (inQty + 1) * padGap + 40 * MM_TO_SCENE);
+      const inPadD = Math.max(320 * MM_TO_SCENE, pd + 80 * MM_TO_SCENE);
+      const stationY = Math.min(maxH * 0.55, 950) * MM_TO_SCENE;
+      const ix = -(maxW / 2 + 420) * MM_TO_SCENE;
+      const iz = (Number(inputPickup.plcRackId) === 102 ? 120 : -180) * MM_TO_SCENE;
+
+      const inGroup = new THREE.Group();
+      inGroup.position.set(ix, 0, iz);
+
+      // Station tray + 4 slim legs
+      addBox(inGroup, [0, stationY - PLATFORM_THICKNESS / 2, 0], [inPadW, PLATFORM_THICKNESS, inPadD], 0xa7f3d0, 0.9);
+      addWireframeBox(inGroup, [0, stationY - PLATFORM_THICKNESS / 2, 0], [inPadW + 0.004, PLATFORM_THICKNESS + 0.004, inPadD + 0.004], 0x059669, 0.85);
+      const legOffX = inPadW / 2 - POST_SIZE / 2;
+      const legOffZ = inPadD / 2 - POST_SIZE / 2;
+      for (const lx of [-legOffX, legOffX]) {
+        for (const lz of [-legOffZ, legOffZ]) {
+          addBox(inGroup, [lx, stationY / 2, lz], [POST_SIZE * 0.7, stationY, POST_SIZE * 0.7], 0x064e3b, 0.85);
+        }
+      }
+
+      // Incoming product ghost box(es) waiting on Input Station
+      const totalBoxesW = inQty * pw + (inQty - 1) * padGap;
+      const startBoxX = -totalBoxesW / 2 + pw / 2;
+      for (let i = 0; i < inQty; i += 1) {
+        const bx = startBoxX + i * (pw + padGap);
+        const by = stationY + ph / 2;
+        addBox(inGroup, [bx, by, 0], [pw, ph, pd], 0x10b981, 0.45);
+        addWireframeBox(inGroup, [bx, by, 0], [pw + 0.004, ph + 0.004, pd + 0.004], 0x059669, 0.95);
+      }
+
+      rootGroup.add(inGroup);
+
+      // Path line from Input Station outside rack -> Drop box in rack
+      if (firstDropWorldVec) {
+        const inAnchor = new THREE.Vector3(ix, stationY + ph / 2, iz);
+        const midArc = new THREE.Vector3(
+          (inAnchor.x + firstDropWorldVec.x) / 2,
+          Math.max(inAnchor.y, firstDropWorldVec.y) + 0.14,
+          (inAnchor.z + firstDropWorldVec.z) / 2
+        );
+        const lineGeom = new THREE.BufferGeometry().setFromPoints([inAnchor, midArc, firstDropWorldVec]);
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x059669 });
+        rootGroup.add(new THREE.Line(lineGeom, lineMat));
+      }
+
+      const inLabel = Number(inputPickup.plcRackId) === 102 ? "I2 (ID 102)" : "I1 (ID 101)";
+      registerLabel(
+        new THREE.Vector3(ix, stationY + ph + 0.08, iz),
+        `<div style="background:#065f46;color:#fff;padding:3px 8px;border-radius:5px;border:1px solid #34d399;font-size:10px;line-height:1.25;">
+          <div style="font-weight:700;">IN STATION: ${inLabel}${inQty > 1 ? ` (${inQty}x)` : ""}</div>
+          <div style="opacity:0.95;font-family:monospace;">Into Rack (PLC Default)</div>
+        </div>`,
+        "target-label"
+      );
+    }
 
     // External Output Station (O1 = 111 / O2 = 112) when Product Out is selected
     if (outputDrop && visibleRacks.length > 0) {
