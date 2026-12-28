@@ -606,7 +606,7 @@
                 <input id="dropRackIdInput" type="number" min="1" max="999" value="3" />
               </div>
             </div>
-            <div class="grid-3">
+            <div id="dropCoordsInputs" class="grid-3">
               <div>
                 <label class="lbl" for="dropSlotSelect">Slot</label>
                 <select id="dropSlotSelect"></select>
@@ -621,7 +621,11 @@
               </div>
             </div>
 
-            <div>
+            <div id="dropOutNotice" style="display:none;padding:7px 9px;border-radius:6px;background:#e0f2fe;border:1px solid #7dd3fc;font-size:11px;color:#0c4a6e;">
+              <strong>Product Out (O1 = 111):</strong> No Drop Rack/Row/Dist needed (`4005 = 0`, `4006 = 0`) — PLC uses its default output location.
+            </div>
+
+            <div id="dropSuggestionsWrap">
               <label class="lbl">Available Rack Slots (Click to set Drop)</label>
               <div id="suggestionsList" style="display:flex;flex-direction:column;gap:5px;"></div>
             </div>
@@ -1188,8 +1192,8 @@
       const isOutputDrop = finalDropRackId === 111 || finalDropRackId === 112;
       const calcDropRow = isOutputDrop ? 0 : dropPreview ? dropPreview.rowNumber : 11;
       const calcDropDist = isOutputDrop ? 0 : dropPreview ? Math.round(useMid ? dropPreview.xMid : dropPreview.xStart) : 0;
-      const finalDropRow = dropRowOverride !== null ? Math.round(Number(dropRowOverride) || 0) : calcDropRow;
-      const finalDropDist = dropDistOverride !== null ? Math.round(Number(dropDistOverride) || 0) : calcDropDist;
+      const finalDropRow = isOutputDrop ? 0 : dropRowOverride !== null ? Math.round(Number(dropRowOverride) || 0) : calcDropRow;
+      const finalDropDist = isOutputDrop ? 0 : dropDistOverride !== null ? Math.round(Number(dropDistOverride) || 0) : calcDropDist;
 
       const rackSizeVal = dropPreview
         ? dropPreview.plcRackSize
@@ -1408,6 +1412,20 @@
       $("dropRackIdInput").value = String(task.plcValues.dropRackId);
       $("dropRowInput").value = String(task.plcValues.dropRow);
       $("dropDistInput").value = String(task.plcValues.dropStartDistance);
+
+      $("dropCoordsInputs").style.display = task.isOutputDrop ? "none" : "grid";
+      $("dropSuggestionsWrap").style.display = task.isOutputDrop ? "none" : "block";
+      $("dropOutNotice").style.display = task.isOutputDrop ? "block" : "none";
+      if (task.isOutputDrop) {
+        const outName = task.plcValues.dropRackId === 111 ? "O1 = 111" : "O2 = 112";
+        $("dropOutNotice").innerHTML = `<strong>Product Out (${outName}):</strong> No Drop Rack/Row/Dist needed (<code>4005 = 0</code>, <code>4006 = 0</code>) — PLC uses its default output location.`;
+      }
+      $("btnSendPickDrop").textContent = task.isOutputDrop
+        ? `Send Product Out → ${task.plcValues.dropRackId === 111 ? "O1 (111)" : "O2 (112)"}`
+        : "Send Pick & Drop (4001–4011)";
+      $("btnSimPickDrop").textContent = task.isOutputDrop
+        ? "Sim Product Out (3D Only)"
+        : "Sim Pick & Drop (3D Only)";
 
       // Suggestions list (click to fill Drop Rack & Slot)
       const sugEl = $("suggestionsList");
