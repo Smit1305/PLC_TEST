@@ -13,9 +13,10 @@ const THREE_DIR = path.join(__dirname, "node_modules", "three");
 const DEMO_STATE_FILE = path.join(__dirname, "demo-state.json");
 const POSITIONS_STATE_FILE = path.join(__dirname, "positions-state.json");
 // Only a console explicitly bound to the PC itself can talk to a PLC directly.
-const HOST = process.env.HOST || (process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
+const hosted = Boolean(process.env.RENDER || process.env.VERCEL);
+const HOST = process.env.HOST || (hosted ? "0.0.0.0" : "127.0.0.1");
 const PORT = Number(process.env.PORT || 4000);
-const local = !process.env.RENDER && ["127.0.0.1", "localhost"].includes(HOST);
+const local = !hosted && ["127.0.0.1", "localhost"].includes(HOST);
 
 function serveStaticFile(res, filePath, contentType) {
   fs.readFile(filePath, (err, content) => {

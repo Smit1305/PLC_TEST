@@ -3,3 +3,4 @@ npm-debug.log*
 demo-state.json
 positions-state.json
 tools/windows/build/
+dist/
