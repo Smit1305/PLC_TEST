@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { readRequestBody, sendJson } from "./http.js";
 import { cancelAck, handlePlcRequest, isClientConnected, resetPlc } from "./plc.js";
 
-export const SITE = "https://plc-test.onrender.com";
+export const SITE = "https://plc-test-three.vercel.app";
 export const BRIDGE_PORT = 47631;
 const IDLE_LIMIT = 30 * 60_000;
 const CODE_LIMIT = 5 * 60_000;
